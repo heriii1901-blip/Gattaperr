@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Warna Gattaper, sama dengan variabel CSS versi web.
 class GColors {
@@ -46,7 +45,6 @@ ThemeData buildTheme(Brightness b) {
     scaffoldBackgroundColor: c.bg,
     colorScheme: ColorScheme.fromSeed(seedColor: c.ac, brightness: b)
         .copyWith(surface: c.bg, primary: c.ac),
-    textTheme: GoogleFonts.plusJakartaSansTextTheme(base.textTheme)
-        .apply(bodyColor: c.tx, displayColor: c.tx),
+        textTheme: base.textTheme.apply(bodyColor: c.tx, displayColor: c.tx),
   );
 }
