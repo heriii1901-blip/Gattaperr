@@ -36,6 +36,10 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Folder platform: dibuat ulang lewat `flutter create`, cukup di lokal
+/android/
+/windows/
+
 # ===== Gattaper: file rahasia, hanya di lokal, JANGAN di-push =====
 lib/config.dart
 .env
