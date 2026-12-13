@@ -9,6 +9,7 @@ Repo ini cuma berisi kerangka kode. File rahasia (token, kunci) TIDAK ada di sin
 
 ```
 flutter create --org com.heri --project-name gattaper --platforms android,windows .
+flutter pub add google_fonts
 flutter run -d windows
 ```
 
