@@ -1,0 +1,547 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/media_models.dart';
+import '../services/anime.dart';
+import '../state/app_store.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+
+const _hari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+const _bulan = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+];
+
+// Waktu tayang episode berikutnya, mis. "Eps. 5 · Jumat, 21 Nov 19.30"
+String _airing(NextEp n) {
+  final t = DateTime.fromMillisecondsSinceEpoch(n.airingAt * 1000);
+  String p(int x) => x.toString().padLeft(2, '0');
+  return 'Eps. ${n.episode} · ${_hari[t.weekday - 1]}, ${t.day} ${_bulan[t.month - 1]} ${p(t.hour)}.${p(t.minute)}';
+}
+
+/// Halaman detail anime ala Tachiyomi: cover, info, deskripsi, genre, lalu daftar episode.
+/// Data utama dari AniList, daftar episode dari Jikan (cadangan: daftar bernomor AniList).
+class AnimeDetailPage extends StatefulWidget {
+  final int aid;
+  final AppStore store;
+  final VoidCallback onBack;
+  const AnimeDetailPage({
+    super.key,
+    required this.aid,
+    required this.store,
+    required this.onBack,
+  });
+
+  @override
+  State<AnimeDetailPage> createState() => _AnimeDetailPageState();
+}
+
+class _AnimeDetailPageState extends State<AnimeDetailPage> {
+  AnimeDetailData? _d;
+  String _status = 'loading'; // loading | done | error
+  List<EpisodeItem> _eps = [];
+  int _page = 0;
+  bool _hasNext = false;
+  bool _epsLoading = false;
+  bool _fullDesc = false;
+  bool _newestFirst = false; // false = terlama dulu
+  int _run = 0; // penanda "sesi" buka detail, biar pemuatan lama berhenti kalau pindah/keluar
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant AnimeDetailPage old) {
+    super.didUpdateWidget(old);
+    if (old.aid != widget.aid) _load();
+  }
+
+  @override
+  void dispose() {
+    _run++;
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final token = ++_run;
+    setState(() {
+      _d = null;
+      _status = 'loading';
+      _eps = [];
+      _page = 0;
+      _hasNext = false;
+      _epsLoading = false;
+    });
+    try {
+      final det = await getAnimeDetail(widget.aid);
+      if (!mounted || token != _run) return;
+      setState(() {
+        _d = det;
+        _status = 'done';
+        _epsLoading = true;
+      });
+      final r = await getEpisodes(det, 1);
+      if (!mounted || token != _run) return;
+      setState(() {
+        _eps = r.items;
+        _page = 1;
+        _hasNext = r.hasNext;
+        _epsLoading = false;
+      });
+    } catch (_) {
+      if (mounted && token == _run) setState(() => _status = 'error');
+    }
+  }
+
+  // Muat 1 halaman berikutnya (tombol "Muat lagi")
+  Future<void> _more() async {
+    final d = _d;
+    if (d == null || _epsLoading || !_hasNext) return;
+    final token = _run;
+    setState(() => _epsLoading = true);
+    final r = await getEpisodes(d, _page + 1);
+    if (!mounted || token != _run) return;
+    setState(() {
+      _eps = [..._eps, ...r.items];
+      _page += 1;
+      _hasNext = r.hasNext;
+      _epsLoading = false;
+    });
+  }
+
+  // Muat semua halaman sisa (dipakai waktu urutan "Terbaru dulu", biar episode terakhir beneran muncul).
+  // Dikasih jeda kecil antar halaman supaya nggak kena batas request Jikan.
+  Future<void> _loadAll() async {
+    final d = _d;
+    if (d == null || _epsLoading || !_hasNext) return;
+    final token = _run;
+    setState(() => _epsLoading = true);
+    var page = _page;
+    var hasNext = true;
+    while (hasNext && mounted && token == _run) {
+      final r = await getEpisodes(d, page + 1);
+      if (!mounted || token != _run) return;
+      page += 1;
+      hasNext = r.hasNext && r.items.isNotEmpty;
+      setState(() {
+        _eps = [..._eps, ...r.items];
+        _page = page;
+        _hasNext = hasNext;
+        _epsLoading = hasNext;
+      });
+      if (hasNext)
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
+  }
+
+  void _toggleSort() {
+    setState(() => _newestFirst = !_newestFirst);
+    if (_newestFirst) _loadAll();
+  }
+
+  void _openEp(EpisodeItem e) {
+    final d = _d;
+    if (d == null) return;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => _EpisodeSheet(anime: d, ep: e),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GColors.of(context);
+    final d = _d;
+    final list = _newestFirst ? _eps.reversed.toList() : _eps;
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) widget.onBack();
+      },
+      child: ListenableBuilder(
+        listenable: widget.store,
+        builder: (context, _) {
+          final fav = d != null && widget.store.isFav(d.aid);
+          final total = d == null
+              ? 0
+              : (d.episodes ?? (d.nextEp != null ? d.nextEp!.episode - 1 : 0));
+
+          return CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 20, 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: widget.onBack,
+                      icon: const Icon(
+                        Icons.arrow_back_ios_new_rounded,
+                        size: 16,
+                      ),
+                      label: const Text('Kembali'),
+                    ),
+                  ),
+                ),
+              ),
+              if (_status == 'loading')
+                SliverToBoxAdapter(child: _Note('Memuat…', g.mu)),
+              if (_status == 'error')
+                SliverToBoxAdapter(
+                  child: _Note('Gagal memuat detail anime.', g.mu),
+                ),
+              if (d != null) ...[
+                SliverToBoxAdapter(child: _top(d, g)),
+                SliverToBoxAdapter(child: _actions(d, fav, g)),
+                if (d.description.isNotEmpty)
+                  SliverToBoxAdapter(child: _desc(d, g)),
+                if (d.genres.isNotEmpty)
+                  SliverToBoxAdapter(child: _genres(d, g)),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 18, 8, 4),
+                    child: Row(
+                      children: [
+                        Text(
+                          total > 0 ? '$total episode' : 'Episode',
+                          style: TextStyle(
+                            color: g.tx,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const Spacer(),
+                        TextButton.icon(
+                          onPressed: _toggleSort,
+                          icon: const Icon(Icons.unfold_more_rounded, size: 16),
+                          label: Text(
+                            _newestFirst ? 'Terbaru dulu' : 'Terlama dulu',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                SliverList.builder(
+                  itemCount: list.length,
+                  itemBuilder: (_, i) =>
+                      _EpRow(ep: list[i], onTap: () => _openEp(list[i])),
+                ),
+                SliverToBoxAdapter(
+                  child: Column(
+                    children: [
+                      if (_epsLoading) _Note('Memuat episode…', g.mu),
+                      if (!_epsLoading && _eps.isEmpty)
+                        _Note('Belum ada daftar episode.', g.mu),
+                      if (_hasNext && !_epsLoading && !_newestFirst)
+                        TextButton(
+                          onPressed: _more,
+                          child: const Text('Muat lagi'),
+                        ),
+                      const SizedBox(height: kNavSpace),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _top(AnimeDetailData d, GColors g) {
+    final rows = <(String, String)>[
+      ('Studio', d.studios.join(', ')),
+      ('Sumber asli', d.source),
+      ('Status', d.status),
+      (
+        'Format',
+        [
+          d.format,
+          if (d.year != null) '${d.year}',
+        ].where((e) => e.isNotEmpty).join(' • '),
+      ),
+      ('Skor', d.score != null ? '${d.score}/100' : ''),
+      ('Episode berikut', d.nextEp != null ? _airing(d.nextEp!) : ''),
+    ].where((r) => r.$2.isNotEmpty).toList();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 110,
+            height: 160,
+            child: CoverBox(name: d.title, url: d.cover),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  d.title,
+                  style: TextStyle(
+                    color: g.tx,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (d.altTitle.isNotEmpty)
+                  Text(d.altTitle, style: TextStyle(color: g.mu, fontSize: 12)),
+                const SizedBox(height: 8),
+                for (final r in rows)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '${r.$1}: ',
+                            style: TextStyle(
+                              color: g.mu,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          TextSpan(
+                            text: r.$2,
+                            style: TextStyle(color: g.tx),
+                          ),
+                        ],
+                      ),
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _actions(AnimeDetailData d, bool fav, GColors g) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+    child: Wrap(
+      spacing: 10,
+      runSpacing: 8,
+      children: [
+        OutlinedButton.icon(
+          onPressed: () => widget.store.toggleFav(d),
+          icon: Icon(
+            fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            size: 18,
+          ),
+          label: Text(fav ? 'Difavoritkan' : 'Favorit'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: fav ? g.ac : g.tx,
+            backgroundColor: fav ? g.ac2 : null,
+            side: BorderSide(color: fav ? g.ac : g.ln),
+          ),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => openUrl('https://anilist.co/anime/${d.aid}'),
+          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+          label: const Text('AniList'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: g.tx,
+            side: BorderSide(color: g.ln),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _desc(AnimeDetailData d, GColors g) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          d.description,
+          maxLines: _fullDesc ? null : 4,
+          overflow: _fullDesc ? TextOverflow.visible : TextOverflow.ellipsis,
+          style: TextStyle(color: g.tx, fontSize: 13, height: 1.45),
+        ),
+        if (d.description.length > 180)
+          TextButton(
+            onPressed: () => setState(() => _fullDesc = !_fullDesc),
+            child: Text(_fullDesc ? 'Sembunyikan' : 'Selengkapnya'),
+          ),
+      ],
+    ),
+  );
+
+  Widget _genres(AnimeDetailData d, GColors g) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final x in d.genres)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: g.sf,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: g.ln),
+            ),
+            child: Text(x, style: TextStyle(color: g.tx, fontSize: 12)),
+          ),
+      ],
+    ),
+  );
+}
+
+class _Note extends StatelessWidget {
+  final String text;
+  final Color color;
+  const _Note(this.text, this.color);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(20),
+    child: Center(
+      child: Text(text, style: TextStyle(color: color)),
+    ),
+  );
+}
+
+class _EpRow extends StatelessWidget {
+  final EpisodeItem ep;
+  final VoidCallback onTap;
+  const _EpRow({required this.ep, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GColors.of(context);
+    final sub = ep.title.isNotEmpty ? ep.title : ep.aired;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: g.ln)),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 44,
+              child: Text(
+                '${ep.no}',
+                style: TextStyle(
+                  color: g.ac,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                sub.isEmpty ? 'Episode ${ep.no}' : sub,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: g.tx, fontSize: 13),
+              ),
+            ),
+            if (ep.filler)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: g.ac2,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Filler',
+                  style: TextStyle(color: g.ac, fontSize: 10),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Lembar bawah waktu episode diklik. Pemutar video dibuat di tahap berikutnya,
+/// untuk sekarang tampil info episode + link tonton resmi dari AniList.
+class _EpisodeSheet extends StatelessWidget {
+  final AnimeDetailData anime;
+  final EpisodeItem ep;
+  const _EpisodeSheet({required this.anime, required this.ep});
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GColors.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              anime.title,
+              style: TextStyle(
+                color: g.tx,
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Episode ${ep.no}${ep.title.isNotEmpty ? ' · ${ep.title}' : ''}',
+              style: TextStyle(color: g.mu, fontSize: 13),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              'Pemutar video diisi di tahap berikutnya.',
+              style: TextStyle(color: g.mu, fontSize: 13),
+            ),
+            const SizedBox(height: 14),
+            if (anime.streams.isNotEmpty) ...[
+              Text(
+                'Tonton resmi di:',
+                style: TextStyle(color: g.tx, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final s in anime.streams)
+                    ActionChip(
+                      label: Text(s.site),
+                      avatar: const Icon(Icons.open_in_new_rounded, size: 16),
+                      onPressed: () => openUrl(s.url),
+                    ),
+                ],
+              ),
+            ] else
+              Text(
+                'Belum ada link tonton resmi untuk anime ini.',
+                style: TextStyle(color: g.mu, fontSize: 13),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

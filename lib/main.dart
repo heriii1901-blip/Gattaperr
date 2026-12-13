@@ -1,19 +1,29 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'screens/home_shell.dart';
+import 'state/app_store.dart';
 import 'theme.dart';
 
-void main() => runApp(const GattaperApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final store = await AppStore.load();
+  runApp(GattaperApp(store: store));
+}
 
 class GattaperApp extends StatelessWidget {
-  const GattaperApp({super.key});
+  final AppStore store;
+  const GattaperApp({super.key, required this.store});
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Gattaper',
-        debugShowCheckedModeBanner: false,
-        theme: buildTheme(Brightness.light),
-        darkTheme: buildTheme(Brightness.dark),
-        themeMode: ThemeMode.system,
-        home: const HomeShell(),
-      );
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: store,
+    builder: (context, _) => MaterialApp(
+      title: 'Gattaper',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      themeMode: store.themeMode,
+      home: HomeShell(store: store),
+    ),
+  );
 }
