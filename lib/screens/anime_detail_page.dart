@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/media_models.dart';
 import '../services/anime.dart';
+import '../services/sources/otakudesu.dart';
 import '../state/app_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -511,10 +512,7 @@ class _EpisodeSheet extends StatelessWidget {
               style: TextStyle(color: g.mu, fontSize: 13),
             ),
             const SizedBox(height: 14),
-            Text(
-              'Pemutar video diisi di tahap berikutnya.',
-              style: TextStyle(color: g.mu, fontSize: 13),
-            ),
+              _OtakuPlay(anime: anime, ep: ep),
             const SizedBox(height: 14),
             if (anime.streams.isNotEmpty) ...[
               Text(
@@ -541,7 +539,59 @@ class _EpisodeSheet extends StatelessWidget {
               ),
           ],
         ),
-      ),
+      ),   
+    );
+  }
+}
+
+class _OtakuPlay extends StatefulWidget {
+  final AnimeDetailData anime;
+  final EpisodeItem ep;
+  const _OtakuPlay({required this.anime, required this.ep});
+
+  @override
+  State<_OtakuPlay> createState() => _OtakuPlayState();
+}
+
+class _OtakuPlayState extends State<_OtakuPlay> {
+  late final Future<OtakuStream> _f =
+      otakudesuStream(widget.anime, widget.ep.no);
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GColors.of(context);
+    return FutureBuilder<OtakuStream>(
+      future: _f,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return Row(
+            children: [
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                'Nyari link tonton...',
+                style: TextStyle(color: g.mu, fontSize: 13),
+              ),
+            ],
+          );
+        }
+        if (snap.hasError) {
+          return Text(
+            'Gagal ambil link: ${snap.error}',
+            style: TextStyle(color: g.mu, fontSize: 13),
+          );
+        }
+        final s = snap.data!;
+        return FilledButton.icon(
+          onPressed: () => openUrl(s.streamUrl),
+          icon: const Icon(Icons.play_arrow_rounded),
+          label: const Text('Tonton (Otakudesu)'),
+        );
+      },
     );
   }
 }
