@@ -560,6 +560,8 @@ class _OtakuPlayState extends State<_OtakuPlay> {
                 url: s.streamUrl,
                 aid: widget.anime.aid,
                 epNo: widget.ep.no,
+                animeTitle: widget.anime.title,
+                cover: widget.anime.cover,
               ),
             ),
           ),
