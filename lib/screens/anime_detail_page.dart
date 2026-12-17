@@ -2,13 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/media_models.dart';
 import '../services/anime.dart';
-import '../services/sources/otakudesu.dart';
+import 'watch_page.dart';
 import '../state/app_store.dart';
 import '../state/watch_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/episode_card.dart';
-import 'player_page.dart';
 
 const _hari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 const _bulan = [
@@ -159,10 +158,10 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
   void _openEp(EpisodeItem e) {
     final d = _d;
     if (d == null) return;
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (_) => _EpisodeSheet(anime: d, ep: e),
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => WatchPage(anime: d, eps: _eps, epNo: e.no),
+      ),
     );
   }
 
@@ -446,9 +445,6 @@ class _Note extends StatelessWidget {
   );
 }
 
-
-/// Lembar bawah waktu episode diklik. Pemutar video dibuat di tahap berikutnya,
-/// untuk sekarang tampil info episode + link tonton resmi dari AniList.
 class _EpisodeSheet extends StatelessWidget {
   final AnimeDetailData anime;
   final EpisodeItem ep;
