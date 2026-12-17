@@ -10,7 +10,8 @@ const _slow = Duration(seconds: 30);
 class OtakuStream {
   final String title;
   final String streamUrl;
-  const OtakuStream(this.title, this.streamUrl);
+  final Map<String, dynamic> download;
+  const OtakuStream(this.title, this.streamUrl, this.download);
 }
 
 const _noise = {'episode', 'subtitle', 'indonesia', 'sub', 'indo', 'batch'};
@@ -93,5 +94,9 @@ Future<OtakuStream> otakudesuStream(AnimeDetailData a, int epNo) async {
   if (link is! String || link.isEmpty) {
     throw Exception('Link tonton episode $epNo kosong');
   }
-  return OtakuStream('${ep['title']}', link);
+  return OtakuStream(
+    '${ep['title']}',
+    link,
+    Map<String, dynamic>.from((ep['download'] as Map?) ?? {}),
+  );
 }
