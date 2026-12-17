@@ -4,6 +4,7 @@ import '../state/app_store.dart';
 import '../state/watch_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/manga_history.dart';
 import 'anime_detail_page.dart';
 
 const _bln = [
@@ -120,7 +121,8 @@ class _RiwayatPageState extends State<RiwayatPage> {
             listenable: WatchStore.instance,
             builder: (context, _) {
               final list = WatchStore.instance.history;
-              if (_tab == 1 || list.isEmpty) {
+              if (_tab == 1) return const MangaHistory();
+              if (list.isEmpty) {
                 return Center(
                   child: Text('Riwayat kosong.', style: TextStyle(color: g.mu)),
                 );
