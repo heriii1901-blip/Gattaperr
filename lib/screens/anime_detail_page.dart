@@ -4,8 +4,10 @@ import '../data/media_models.dart';
 import '../services/anime.dart';
 import '../services/sources/otakudesu.dart';
 import '../state/app_store.dart';
+import '../state/watch_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/episode_card.dart';
 import 'player_page.dart';
 
 const _hari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
@@ -176,7 +178,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
         if (!didPop) widget.onBack();
       },
       child: ListenableBuilder(
-        listenable: widget.store,
+        listenable: Listenable.merge([widget.store, WatchStore.instance]),
         builder: (context, _) {
           final fav = d != null && widget.store.isFav(d.aid);
           final total = d == null
@@ -239,10 +241,28 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
                     ),
                   ),
                 ),
-                SliverList.builder(
-                  itemCount: list.length,
-                  itemBuilder: (_, i) =>
-                      _EpRow(ep: list[i], onTap: () => _openEp(list[i])),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
+                  sliver: SliverLayoutBuilder(
+                    builder: (context, c) => SliverGrid.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: c.crossAxisExtent >= 900
+                            ? 4
+                            : c.crossAxisExtent >= 560
+                            ? 3
+                            : 2,
+                        mainAxisExtent: 76,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 10,
+                      ),
+                      itemCount: list.length,
+                      itemBuilder: (_, i) => EpisodeCard(
+                        aid: d.aid,
+                        ep: list[i],
+                        onTap: () => _openEp(list[i]),
+                      ),
+                    ),
+                  ),
                 ),
                 SliverToBoxAdapter(
                   child: Column(
@@ -426,61 +446,6 @@ class _Note extends StatelessWidget {
   );
 }
 
-class _EpRow extends StatelessWidget {
-  final EpisodeItem ep;
-  final VoidCallback onTap;
-  const _EpRow({required this.ep, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final g = GColors.of(context);
-    final sub = ep.title.isNotEmpty ? ep.title : ep.aired;
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: g.ln)),
-        ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 44,
-              child: Text(
-                '${ep.no}',
-                style: TextStyle(
-                  color: g.ac,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            Expanded(
-              child: Text(
-                sub.isEmpty ? 'Episode ${ep.no}' : sub,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: g.tx, fontSize: 13),
-              ),
-            ),
-            if (ep.filler)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: g.ac2,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  'Filler',
-                  style: TextStyle(color: g.ac, fontSize: 10),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 /// Lembar bawah waktu episode diklik. Pemutar video dibuat di tahap berikutnya,
 /// untuk sekarang tampil info episode + link tonton resmi dari AniList.
@@ -590,7 +555,12 @@ class _OtakuPlayState extends State<_OtakuPlay> {
         return FilledButton.icon(
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute(
-              builder: (_) => PlayerPage(title: s.title, url: s.streamUrl),
+              builder: (_) => PlayerPage(
+                title: s.title,
+                url: s.streamUrl,
+                aid: widget.anime.aid,
+                epNo: widget.ep.no,
+              ),
             ),
           ),
           icon: const Icon(Icons.play_arrow_rounded),
