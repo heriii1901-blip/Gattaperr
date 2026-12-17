@@ -1,13 +1,19 @@
-import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
-import '../data/models.dart';
 import '../state/app_store.dart';
+import '../state/watch_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'anime_detail_page.dart';
 
-/// Menu Riwayat: yang terbaru di atas. Tahan lama = mode pilih, lalu hapus dari riwayat
-/// (item di Koleksi tetap ada).
+const _bln = [
+  'JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN',
+  'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES',
+];
+
+String _two(int x) => x.toString().padLeft(2, '0');
+String _clock(double s) => '${_two(s ~/ 60)}:${_two(s.toInt() % 60)}';
+
 class RiwayatPage extends StatefulWidget {
   final AppStore store;
   const RiwayatPage({super.key, required this.store});
@@ -17,32 +23,27 @@ class RiwayatPage extends StatefulWidget {
 }
 
 class _RiwayatPageState extends State<RiwayatPage> {
-  bool _selecting = false;
-  final Set<int> _picked = {};
+  int _tab = 0;
 
-  void _toggle(int id) => setState(() {
-    if (!_picked.add(id)) _picked.remove(id);
-  });
+  void _open(int aid) => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (ctx) => Scaffold(
+        body: SafeArea(
+          child: AnimeDetailPage(
+            aid: aid,
+            store: widget.store,
+            onBack: () => Navigator.of(ctx).pop(),
+          ),
+        ),
+      ),
+    ),
+  );
 
-  void _longPress(int id) {
-    HapticFeedback.mediumImpact();
-    setState(() {
-      _selecting = true;
-      _picked.add(id);
-    });
-  }
-
-  void _exit() => setState(() {
-    _selecting = false;
-    _picked.clear();
-  });
-
-  Future<void> _delete() async {
-    if (_picked.isEmpty) return;
+  Future<void> _delete(WatchState w) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Hapus ${_picked.length} dari riwayat?'),
+        title: Text('Hapus ${w.title} dari riwayat?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -55,169 +56,195 @@ class _RiwayatPageState extends State<RiwayatPage> {
         ],
       ),
     );
-    if (ok != true) return;
-    widget.store.removeHist(_picked.toList());
-    _exit();
+    if (ok == true) WatchStore.instance.removeHistory(w.aid);
   }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: widget.store,
-    builder: (context, _) {
-      final g = GColors.of(context);
-      // paling baru di atas, yang sudah dihapus dari riwayat disembunyiin
-      final list = widget.store.items.where((d) => !d.hid).toList()
-        ..sort((a, b) => b.ts.compareTo(a.ts));
-
-      if (list.isEmpty) {
-        return Center(
-          child: Text('Riwayat kosong.', style: TextStyle(color: g.mu)),
-        );
-      }
-
-      return Stack(
-        children: [
-          Column(
-            children: [
-              if (_selecting)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
-                  child: Row(
-                    children: [
-                      Text(
-                        '${_picked.length} dipilih',
-                        style: TextStyle(
-                          color: g.tx,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const Spacer(),
-                      TextButton(onPressed: _exit, child: const Text('Batal')),
-                    ],
-                  ),
-                ),
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, kNavSpace),
-                  itemCount: list.length,
-                  itemBuilder: (_, i) => _Row(
-                    item: list[i],
-                    selecting: _selecting,
-                    on: _picked.contains(list[i].id),
-                    onTap: () {
-                      if (_selecting) _toggle(list[i].id);
-                    },
-                    onLongPress: () => _longPress(list[i].id),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (_selecting)
-            Positioned(
-              right: 20,
-              bottom: 118,
-              child: FloatingActionButton(
-                heroTag: null,
-                onPressed: _picked.isEmpty ? null : _delete,
-                child: const Icon(Icons.delete_rounded),
-              ),
-            ),
-        ],
-      );
-    },
-  );
-}
-
-class _Row extends StatelessWidget {
-  final CollectionItem item;
-  final bool selecting;
-  final bool on;
-  final VoidCallback onTap;
-  final VoidCallback onLongPress;
-  const _Row({
-    required this.item,
-    required this.selecting,
-    required this.on,
-    required this.onTap,
-    required this.onLongPress,
-  });
 
   @override
   Widget build(BuildContext context) {
     final g = GColors.of(context);
-    final cat = catOf(item.t);
-    return Material(
-      color: on ? g.ac2.withValues(alpha: .55) : Colors.transparent,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Padding(
-          padding: const EdgeInsets.all(8),
-          child: Row(
+    return Column(
+      children: [
+        Container(
+          height: 44,
+          margin: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: g.sf,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Stack(
             children: [
-              if (selecting) ...[
-                Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: on ? g.ac : Colors.transparent,
-                    border: Border.all(color: on ? g.ac : g.mu, width: 2),
-                  ),
-                  child: on
-                      ? Icon(Icons.check_rounded, size: 14, color: g.bg)
-                      : null,
-                ),
-                const SizedBox(width: 10),
-              ],
-              SizedBox(
-                width: 56,
-                height: 56,
-                child: CoverBox(name: item.n, url: item.cover, radius: 12),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item.n,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: g.tx,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
+              AnimatedAlign(
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeOutCubic,
+                alignment: _tab == 0
+                    ? Alignment.centerLeft
+                    : Alignment.centerRight,
+                child: FractionallySizedBox(
+                  widthFactor: .5,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: g.ac2,
+                      borderRadius: BorderRadius.circular(18),
                     ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        Icon(cat.icon, size: 14, color: g.ac),
-                        const SizedBox(width: 4),
-                        Text(
-                          cat.label,
-                          style: TextStyle(
-                            color: g.ac,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  for (final (i, label) in ['Anime', 'Manga/Hwa/Hua'].indexed)
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => setState(() => _tab = i),
+                        child: Center(
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              color: _tab == i ? g.ac : g.mu,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      ago(item.ts),
-                      style: TextStyle(color: g.mu, fontSize: 12),
-                    ),
-                  ],
-                ),
+                ],
               ),
             ],
           ),
+        ),
+        Expanded(
+          child: ListenableBuilder(
+            listenable: WatchStore.instance,
+            builder: (context, _) {
+              final list = WatchStore.instance.history;
+              if (_tab == 1 || list.isEmpty) {
+                return Center(
+                  child: Text('Riwayat kosong.', style: TextStyle(color: g.mu)),
+                );
+              }
+              return ListView.builder(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, kNavSpace),
+                itemCount: list.length,
+                itemBuilder: (_, i) {
+                  String day(int at) {
+                    final t = DateTime.fromMillisecondsSinceEpoch(at);
+                    return '${_two(t.day)} ${_bln[t.month - 1]} ${t.year}';
+                  }
+
+                  final w = list[i];
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (i == 0 || day(list[i - 1].at) != day(w.at))
+                        Container(
+                          margin: const EdgeInsets.symmetric(vertical: 10),
+                          padding: const EdgeInsets.only(left: 10),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              left: BorderSide(color: g.ac, width: 4),
+                            ),
+                          ),
+                          child: Text(
+                            day(w.at),
+                            style: TextStyle(
+                              color: g.tx,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      _row(w, g),
+                    ],
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(WatchState w, GColors g) {
+    final t = DateTime.fromMillisecondsSinceEpoch(w.at);
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => _open(w.aid),
+      onLongPress: () => _delete(w),
+      onSecondaryTap: () => _delete(w),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 66,
+              height: 94,
+              child: CoverBox(name: w.title, url: w.cover, radius: 10),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          w.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: g.tx,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${_two(t.hour)}:${_two(t.minute)}',
+                        style: TextStyle(color: g.mu, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: g.sf,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Episode ${w.ep}',
+                              style: TextStyle(color: g.tx, fontSize: 12),
+                            ),
+                            Text(
+                              w.dur > 0
+                                  ? '${_clock(w.pos)} / ${_clock(w.dur)}'
+                                  : '--:--',
+                              style: TextStyle(color: g.mu, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        LinearProgressIndicator(
+                          value: w.done ? 1 : w.progress,
+                          minHeight: 3,
+                          color: g.ac,
+                          backgroundColor: g.ln,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
