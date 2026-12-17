@@ -1,10 +1,51 @@
+import 'dart:collection';
+
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../state/watch_store.dart';
+
+// Disuntik ke halaman dan semua iframe: cari <video>, lanjutkan, lalu lapor posisinya
+String _tracker(int start) => '''
+(function () {
+  if (window === window.top) {
+    window.addEventListener('message', function (e) {
+      var d = e.data;
+      if (d && d.gattaper && window.flutter_inappwebview) {
+        window.flutter_inappwebview.callHandler('progress', d.pos, d.dur);
+      }
+    });
+  }
+  var sought = false;
+  setInterval(function () {
+    var v = document.querySelector('video');
+    // durasi pendek dianggap iklan
+    if (!v || v.paused || !isFinite(v.duration) || v.duration < 120) return;
+    if (!sought) {
+      sought = true;
+      if ($start > 0 && $start < v.duration - 5) {
+        v.currentTime = $start;
+        return;
+      }
+    }
+    window.top.postMessage(
+      { gattaper: 1, pos: v.currentTime, dur: v.duration }, '*');
+  }, 2000);
+})();
+''';
 
 class PlayerPage extends StatefulWidget {
   final String title;
   final String url;
-  const PlayerPage({super.key, required this.title, required this.url});
+  final int aid;
+  final int epNo;
+  const PlayerPage({
+    super.key,
+    required this.title,
+    required this.url,
+    required this.aid,
+    required this.epNo,
+  });
 
   @override
   State<PlayerPage> createState() => _PlayerPageState();
@@ -12,6 +53,14 @@ class PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<PlayerPage> {
   String? _host;
+  late final int _start;
+
+  @override
+  void initState() {
+    super.initState();
+    final w = WatchStore.instance.get(widget.aid, widget.epNo);
+    _start = (w == null || w.done) ? 0 : w.pos.floor();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +74,13 @@ class _PlayerPageState extends State<PlayerPage> {
       body: SafeArea(
         child: InAppWebView(
           initialUrlRequest: URLRequest(url: WebUri(widget.url)),
+          initialUserScripts: UnmodifiableListView([
+            UserScript(
+              source: _tracker(_start),
+              injectionTime: UserScriptInjectionTime.AT_DOCUMENT_END,
+              forMainFrameOnly: false,
+            ),
+          ]),
           initialSettings: InAppWebViewSettings(
             javaScriptEnabled: true,
             mediaPlaybackRequiresUserGesture: false,
@@ -32,6 +88,19 @@ class _PlayerPageState extends State<PlayerPage> {
             useShouldOverrideUrlLoading: true,
             supportMultipleWindows: true,
           ),
+          onWebViewCreated: (controller) {
+            controller.addJavaScriptHandler(
+              handlerName: 'progress',
+              callback: (args) {
+                WatchStore.instance.saveProgress(
+                  widget.aid,
+                  widget.epNo,
+                  (args[0] as num).toDouble(),
+                  (args[1] as num).toDouble(),
+                );
+              },
+            );
+          },
           // Tahan pop-up iklan: dianggap sudah ditangani, tapi tidak dibuka
           onCreateWindow: (controller, action) async => true,
           shouldOverrideUrlLoading: (controller, action) async {
