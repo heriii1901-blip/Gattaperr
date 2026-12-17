@@ -39,12 +39,16 @@ class PlayerPage extends StatefulWidget {
   final String url;
   final int aid;
   final int epNo;
+  final String animeTitle;
+  final String cover;
   const PlayerPage({
     super.key,
     required this.title,
     required this.url,
     required this.aid,
     required this.epNo,
+    required this.animeTitle,
+    required this.cover,
   });
 
   @override
@@ -60,6 +64,15 @@ class _PlayerPageState extends State<PlayerPage> {
     super.initState();
     final w = WatchStore.instance.get(widget.aid, widget.epNo);
     _start = (w == null || w.done) ? 0 : w.pos.floor();
+    // Catat ke riwayat setelah frame pertama selesai digambar
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      WatchStore.instance.record(
+        widget.aid,
+        widget.epNo,
+        widget.animeTitle,
+        widget.cover,
+      );
+    });
   }
 
   @override
