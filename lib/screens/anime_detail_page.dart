@@ -6,6 +6,7 @@ import '../services/sources/otakudesu.dart';
 import '../state/app_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'player_page.dart';
 
 const _hari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 const _bulan = [
@@ -587,7 +588,11 @@ class _OtakuPlayState extends State<_OtakuPlay> {
         }
         final s = snap.data!;
         return FilledButton.icon(
-          onPressed: () => openUrl(s.streamUrl),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (_) => PlayerPage(title: s.title, url: s.streamUrl),
+            ),
+          ),
           icon: const Icon(Icons.play_arrow_rounded),
           label: const Text('Tonton (Otakudesu)'),
         );
