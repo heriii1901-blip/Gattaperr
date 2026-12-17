@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../state/app_store.dart';
-import '../widgets/cat_pills.dart';
 import '../widgets/media_grid.dart';
 import 'anime_detail_page.dart';
 
@@ -22,18 +21,41 @@ class KoleksiPage extends StatelessWidget {
           onBack: () => store.setView(null),
         );
       }
-      final list = store.items.where((d) => d.t == store.cat).toList();
-      return Column(
-        children: [
-          CatPills(cat: store.cat, onChanged: store.setCat),
-          Expanded(
-            child: MediaGrid(
-              type: store.cat,
-              list: list,
-              onOpen: store.setView,
+      const tabs = {
+        'anime': 'Anime',
+        'manga': 'Manga/Hwa/Hua',
+        'video': 'Video',
+        'foto': 'Foto',
+      };
+      return DefaultTabController(
+        length: tabs.length,
+        initialIndex: tabs.keys.toList().indexOf(store.cat),
+        child: Column(
+          children: [
+            TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              tabs: [for (final label in tabs.values) Tab(text: label)],
+              onTap: (i) {
+                final key = tabs.keys.elementAt(i);
+                if (key != 'manga') store.setCat(key);
+              },
             ),
-          ),
-        ],
+            Expanded(
+              child: TabBarView(
+                physics: const NeverScrollableScrollPhysics(),
+                children: [
+                  for (final key in tabs.keys)
+                    MediaGrid(
+                      type: key,
+                      list: store.items.where((d) => d.t == key).toList(),
+                      onOpen: store.setView,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       );
     },
   );
