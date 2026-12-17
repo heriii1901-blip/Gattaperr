@@ -4,15 +4,28 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class WatchState {
-  final double pos; // detik terakhir
-  final double dur; // durasi total
-  final bool done;
-  const WatchState({this.pos = 0, this.dur = 0, this.done = false});
+  int aid = 0;
+  int ep = 0;
+  String title = '';
+  String cover = '';
+  int at = 0; // kapan terakhir diputar (0 = tidak masuk riwayat)
+  double pos = 0;
+  double dur = 0;
+  bool done = false;
 
   double get progress => dur > 0 ? (pos / dur).clamp(0.0, 1.0) : 0;
+
+  Map<String, dynamic> toJson() => {
+    'title': title,
+    'cover': cover,
+    'at': at,
+    'pos': pos,
+    'dur': dur,
+    'done': done,
+  };
 }
 
-/// Progres tonton per episode, disimpan di perangkat.
+/// Progres dan riwayat tontonan, disimpan di perangkat.
 class WatchStore extends ChangeNotifier {
   WatchStore._() {
     _load();
@@ -25,15 +38,19 @@ class WatchStore extends ChangeNotifier {
 
   Future<void> _load() async {
     _sp = await SharedPreferences.getInstance();
-    final raw = _sp!.getString(_key);
-    if (raw == null) return;
     try {
+      final raw = _sp!.getString(_key) ?? '{}';
       (jsonDecode(raw) as Map<String, dynamic>).forEach((k, v) {
-        _data[k] = WatchState(
-          pos: (v['pos'] as num).toDouble(),
-          dur: (v['dur'] as num).toDouble(),
-          done: v['done'] == true,
-        );
+        final id = k.split(':');
+        _data[k] = WatchState()
+          ..aid = int.parse(id[0])
+          ..ep = int.parse(id[1])
+          ..title = v['title'] ?? ''
+          ..cover = v['cover'] ?? ''
+          ..at = v['at'] ?? 0
+          ..pos = (v['pos'] as num).toDouble()
+          ..dur = (v['dur'] as num).toDouble()
+          ..done = v['done'] == true;
       });
     } catch (_) {
       // data rusak -> mulai kosong
@@ -43,35 +60,54 @@ class WatchStore extends ChangeNotifier {
 
   WatchState? get(int aid, int ep) => _data['$aid:$ep'];
 
+  WatchState _of(int aid, int ep) => _data.putIfAbsent(
+    '$aid:$ep',
+    () => WatchState()
+      ..aid = aid
+      ..ep = ep,
+  );
+
+  /// Satu baris per anime: episode yang paling baru diputar.
+  List<WatchState> get history {
+    final all = _data.values.where((w) => w.at > 0).toList()
+      ..sort((a, b) => b.at.compareTo(a.at));
+    final seen = <int>{};
+    return all.where((w) => seen.add(w.aid)).toList();
+  }
+
+  void record(int aid, int ep, String title, String cover) {
+    _of(aid, ep)
+      ..title = title
+      ..cover = cover
+      ..at = DateTime.now().millisecondsSinceEpoch;
+    _persist();
+  }
+
   void saveProgress(int aid, int ep, double pos, double dur) {
-    final wasDone = get(aid, ep)?.done ?? false;
-    _data['$aid:$ep'] = WatchState(
-      pos: pos,
-      dur: dur,
-      done: wasDone || pos / dur >= 0.9,
-    );
+    final w = _of(aid, ep)
+      ..pos = pos
+      ..dur = dur
+      ..at = DateTime.now().millisecondsSinceEpoch;
+    if (pos / dur >= 0.9) w.done = true;
     _persist();
   }
 
   void toggleDone(int aid, int ep) {
-    if (get(aid, ep)?.done ?? false) {
-      _data.remove('$aid:$ep');
-    } else {
-      _data['$aid:$ep'] = const WatchState(done: true);
+    final w = _of(aid, ep);
+    w.done = !w.done;
+    if (!w.done) w.pos = 0;
+    _persist();
+  }
+
+  void removeHistory(int aid) {
+    for (final w in _data.values) {
+      if (w.aid == aid) w.at = 0;
     }
     _persist();
   }
 
   void _persist() {
-    _sp?.setString(
-      _key,
-      jsonEncode(
-        _data.map(
-          (k, v) =>
-              MapEntry(k, {'pos': v.pos, 'dur': v.dur, 'done': v.done}),
-        ),
-      ),
-    );
+    _sp?.setString(_key, jsonEncode(_data));
     notifyListeners();
   }
 }
