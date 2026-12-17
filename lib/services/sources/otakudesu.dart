@@ -52,12 +52,7 @@ Future<String> _findAnimeId(AnimeDetailData a) async {
     final queries = <String>[t];
     if (t.contains(':')) queries.add(t.split(':').first.trim());
     for (final q in queries) {
-      List<dynamic> res;
-      try {
-        res = await _search(q);
-      } catch (_) {
-        continue;
-      }
+      final res = await _search(q);
       for (final r in res) {
         final s = _score(t, '${r['title']}');
         if (s > best) {
