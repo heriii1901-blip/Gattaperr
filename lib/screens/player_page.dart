@@ -41,6 +41,7 @@ class PlayerPage extends StatefulWidget {
   final int epNo;
   final String animeTitle;
   final String cover;
+  final bool embedded;
   const PlayerPage({
     super.key,
     required this.title,
@@ -49,6 +50,7 @@ class PlayerPage extends StatefulWidget {
     required this.epNo,
     required this.animeTitle,
     required this.cover,
+    this.embedded = false,
   });
 
   @override
@@ -79,7 +81,7 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(
+      appBar: widget.embedded ? null : AppBar(
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
         title: Text(widget.title, style: const TextStyle(fontSize: 14)),
