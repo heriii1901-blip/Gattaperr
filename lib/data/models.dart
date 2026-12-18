@@ -35,6 +35,7 @@ class CollectionItem {
   final int c;
   final int ts;
   final bool hid;
+  final int? eps; // episode yang sudah tayang saat terakhir dicek (buat deteksi episode baru)
 
   const CollectionItem({
     required this.id,
@@ -47,9 +48,10 @@ class CollectionItem {
     this.c = 1,
     required this.ts,
     this.hid = false,
+    this.eps,
   });
 
-  CollectionItem copyWith({List<int>? seasons, int? ts, bool? hid}) =>
+  CollectionItem copyWith({List<int>? seasons, int? ts, bool? hid, int? eps}) =>
       CollectionItem(
         id: id,
         t: t,
@@ -61,6 +63,7 @@ class CollectionItem {
         c: c,
         ts: ts ?? this.ts,
         hid: hid ?? this.hid,
+        eps: eps ?? this.eps,
       );
 
   Map<String, dynamic> toJson() => {
@@ -74,6 +77,7 @@ class CollectionItem {
     'c': c,
     'ts': ts,
     'hid': hid,
+    'eps': eps,
   };
 
   factory CollectionItem.fromJson(Map<String, dynamic> j) => CollectionItem(
@@ -89,6 +93,40 @@ class CollectionItem {
     c: ((j['c'] as num?) ?? 1).toInt(),
     ts: (j['ts'] as num).toInt(),
     hid: j['hid'] == true,
+    eps: (j['eps'] as num?)?.toInt(),
+  );
+}
+
+/// Satu baris di menu Terbaru: episode baru dari anime di Koleksi.
+class UpdateEntry {
+  final int aid;
+  final String title;
+  final String? cover;
+  final int ep;
+  final int ts;
+
+  const UpdateEntry({
+    required this.aid,
+    required this.title,
+    this.cover,
+    required this.ep,
+    required this.ts,
+  });
+
+  Map<String, dynamic> toJson() => {
+    'aid': aid,
+    'title': title,
+    'cover': cover,
+    'ep': ep,
+    'ts': ts,
+  };
+
+  factory UpdateEntry.fromJson(Map<String, dynamic> j) => UpdateEntry(
+    aid: (j['aid'] as num).toInt(),
+    title: j['title'] as String,
+    cover: j['cover'] as String?,
+    ep: (j['ep'] as num).toInt(),
+    ts: (j['ts'] as num).toInt(),
   );
 }
 
