@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/media_models.dart';
 import '../data/models.dart';
+import '../services/sources/anilist.dart';
 import '../services/sources/index.dart';
 
 enum SearchStatus { idle, loading, done, error }
@@ -27,17 +28,31 @@ class SearchModel extends ChangeNotifier {
     if (!_dead) notifyListeners();
   }
 
-  void run(String q) {
+  void run(String q, {List<String> genres = const [], String sort = 'match'}) {
     final id = ++_run; // hasil dari pencarian lama diabaikan
-    if (q.isEmpty) {
+    final special = genres.isNotEmpty || sort != 'match';
+    if (q.isEmpty && !special) {
       res = _fresh(SearchStatus.idle);
       _notify();
       return;
     }
-    res = _fresh(SearchStatus.loading);
+    // tanpa kata kunci, cuma tab anime yang jalan (lewat filter/urutan)
+    res = {
+      for (final c in kCats)
+        c.key: CatState(
+          (q.isEmpty && c.key != 'anime')
+              ? SearchStatus.idle
+              : SearchStatus.loading,
+        ),
+    };
     _notify();
     for (final c in kCats) {
-      searchCategory(c.key, q)
+      if (q.isEmpty && c.key != 'anime') continue;
+      final Future<SearchResult> f = (c.key == 'anime' && special)
+          ? anilistFind(q, genres: genres, sort: sort)
+                .then((l) => SearchResult(l, const []))
+          : searchCategory(c.key, q);
+      f
           .then((r) {
             if (id != _run) return;
             res = {
