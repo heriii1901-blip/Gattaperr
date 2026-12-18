@@ -425,22 +425,77 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
       runSpacing: 8,
       children: [
         for (final x in d.genres)
-          InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => _goGenre(x),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: g.sf,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: g.ln),
-              ),
-              child: Text(x, style: TextStyle(color: g.tx, fontSize: 12)),
-            ),
-          ),
+          _GenreChip(label: x, onTap: () => _goGenre(x)),
       ],
     ),
   );
+}
+
+/// Chip genre dengan sentuhan: mengecil pas ditekan, warnanya pindah ke aksen,
+/// lalu baru pindah ke Koleksi (jeda singkat biar animasinya kelihatan).
+class _GenreChip extends StatefulWidget {
+  final String label;
+  final VoidCallback onTap;
+  const _GenreChip({required this.label, required this.onTap});
+
+  @override
+  State<_GenreChip> createState() => _GenreChipState();
+}
+
+class _GenreChipState extends State<_GenreChip> {
+  bool _down = false;
+
+  Future<void> _tap() async {
+    if (_down) return;
+    setState(() {
+      _down = true;
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 220));
+    if (!mounted) return;
+    widget.onTap();
+    if (mounted) {
+      setState(() {
+        _down = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GColors.of(context);
+    return AnimatedScale(
+      scale: _down ? 0.92 : 1,
+      duration: const Duration(milliseconds: 140),
+      curve: Curves.easeOut,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        decoration: BoxDecoration(
+          color: _down ? g.ac2 : g.sf,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _down ? g.ac : g.ln),
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: _tap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 180),
+                style: TextStyle(
+                  color: _down ? g.ac : g.tx,
+                  fontSize: 12,
+                  fontWeight: _down ? FontWeight.w700 : FontWeight.w400,
+                ),
+                child: Text(widget.label),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Note extends StatelessWidget {
