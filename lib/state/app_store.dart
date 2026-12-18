@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/media_models.dart';
 import '../data/models.dart';
+import '../services/sources/anilist.dart';
 
 /// Data utama app: isi Koleksi/Riwayat, tema, dan state kecil yang dipakai bareng antar halaman.
 /// Tersimpan di perangkat (shared_preferences), jadi nggak hilang pas app ditutup.
@@ -15,11 +15,13 @@ class AppStore extends ChangeNotifier {
 
   static const _kData = 'gattaper:data';
   static const _kTheme = 'gattaper:theme';
+  static const _kUpdates = 'gattaper:updates';
 
   final SharedPreferences _sp;
-  final math.Random _rnd = math.Random();
 
   List<CollectionItem> items = [];
+  List<UpdateEntry> updates = []; // isi menu Terbaru, yang paling baru di atas
+  bool refreshing = false; // lagi ngecek episode baru
   ThemeMode themeMode = ThemeMode.system;
   String cat = 'anime'; // tab aktif di Koleksi
   int? viewAid; // anime yang lagi dibuka detailnya dari Koleksi
@@ -35,6 +37,18 @@ class AppStore extends ChangeNotifier {
             .map(
               (e) =>
                   CollectionItem.fromJson(Map<String, dynamic>.from(e as Map)),
+            )
+            .toList();
+      } catch (_) {
+        // data rusak -> mulai kosong
+      }
+    }
+    final rawUp = sp.getString(_kUpdates);
+    if (rawUp != null) {
+      try {
+        s.updates = (jsonDecode(rawUp) as List)
+            .map(
+              (e) => UpdateEntry.fromJson(Map<String, dynamic>.from(e as Map)),
             )
             .toList();
       } catch (_) {
@@ -57,42 +71,68 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Tombol + : tambah ke Koleksi. Season baru anime yang sama menyatu ke wadah yang sama.
-  void save(String t, String n, int s) {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    if (t == 'anime') {
-      final i = items.indexWhere(
-        (x) => x.t == 'anime' && x.n.toLowerCase() == n.toLowerCase(),
-      );
-      if (i >= 0) {
-        final ex = items[i];
-        final next = [...items];
-        next[i] = ex.copyWith(
-          seasons: ex.seasons.contains(s) ? ex.seasons : [...ex.seasons, s],
-          ts: now,
-          hid: false,
-        );
-        items = next;
-      } else {
-        items = [
-          CollectionItem(id: now, t: t, n: n, seasons: [s], ts: now),
-          ...items,
-        ];
+  void _persistUpdates() {
+    _sp.setString(
+      _kUpdates,
+      jsonEncode(updates.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  /// Jumlah episode yang sudah tayang (dari AniList). Null kalau datanya nggak ada.
+  static int? airedEps(AnimeDetailData d) =>
+      d.nextEp != null ? d.nextEp!.episode - 1 : d.episodes;
+
+  /// Cek semua anime di Koleksi: kalau ada episode baru, masuk ke menu Terbaru.
+  /// Balikannya jumlah episode baru yang ketemu. Manga/Hwa/Hua nyusul kalau sumbernya sudah ada.
+  Future<int> refreshLibrary() async {
+    if (refreshing) return 0;
+    refreshing = true;
+    notifyListeners();
+    final eps = <int, int>{}; // id item -> jumlah episode terbaru
+    final fresh = <UpdateEntry>[];
+    try {
+      final targets = items.where((x) => x.t == 'anime' && x.aid != null);
+      for (final x in targets.toList()) {
+        try {
+          final d = await anilistDetail(x.aid!); // sengaja nggak lewat cache
+          final aired = airedEps(d);
+          if (aired == null) continue;
+          final old = x.eps;
+          if (old == null || aired > old) eps[x.id] = aired;
+          if (old != null && aired > old) {
+            final now = DateTime.now().millisecondsSinceEpoch;
+            final from = aired - old > 3 ? aired - 2 : old + 1; // maksimal 3 baris per anime
+            for (var e = from; e <= aired; e++) {
+              fresh.add(
+                UpdateEntry(
+                  aid: x.aid!,
+                  title: x.n,
+                  cover: x.cover,
+                  ep: e,
+                  ts: now,
+                ),
+              );
+            }
+          }
+        } catch (_) {
+          // satu anime gagal dicek -> lanjut yang lain
+        }
       }
-    } else {
-      items = [
-        CollectionItem(
-          id: now,
-          t: t,
-          n: n,
-          h: 1 + _rnd.nextDouble() * 0.9,
-          c: 3 + _rnd.nextInt(8),
-          ts: now,
-        ),
-        ...items,
-      ];
+      if (eps.isNotEmpty) {
+        items = items
+            .map((x) => eps.containsKey(x.id) ? x.copyWith(eps: eps[x.id]) : x)
+            .toList();
+      }
+      if (fresh.isNotEmpty) {
+        updates = [...fresh.reversed, ...updates].take(100).toList();
+        _persistUpdates();
+      }
+      if (eps.isNotEmpty) _persist();
+    } finally {
+      refreshing = false;
+      notifyListeners();
     }
-    _persist();
+    return fresh.length;
   }
 
   /// Hapus dari Riwayat doang (item di Koleksi tetap ada).
@@ -120,6 +160,7 @@ class AppStore extends ChangeNotifier {
           cover: a.cover,
           seasons: const [1],
           ts: now,
+          eps: airedEps(a),
         ),
         ...items,
       ];
