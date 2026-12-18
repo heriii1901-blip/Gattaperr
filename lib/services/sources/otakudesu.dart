@@ -1,5 +1,6 @@
 import '../../data/media_models.dart';
 import '../http.dart';
+import 'anilist.dart';
 
 /// Alamat backend scraper. Tes di Windows: localhost.
 /// Nanti kalau sudah di-deploy ke Vercel, ganti ke https://NAMA-PROYEK.vercel.app/api
@@ -99,4 +100,55 @@ Future<OtakuStream> otakudesuStream(AnimeDetailData a, int epNo) async {
     link,
     Map<String, dynamic>.from((ep['download'] as Map?) ?? {}),
   );
+}
+
+
+/// Satu anime di daftar "baru update" Otakudesu.
+class OtakuLatest {
+  final String title;
+  final String thumb;
+  final String episode;
+  final String day;
+  const OtakuLatest({
+    required this.title,
+    required this.thumb,
+    required this.episode,
+    required this.day,
+  });
+}
+
+/// Anime yang lagi tayang dan baru update di Otakudesu (dari scraper /home).
+Future<List<OtakuLatest>> otakudesuLatest() async {
+  final j = await getJson('$kOtakudesuApi/home', timeout: _slow);
+  final h = j is Map ? j['home'] : null;
+  final l = h is Map ? h['on_going'] : null;
+  if (l is! List) return const [];
+  return [
+    for (final e in l)
+      if (e is Map && '${e['title']}'.trim().isNotEmpty)
+        OtakuLatest(
+          title: '${e['title']}'.trim(),
+          thumb: '${e['thumb'] ?? ''}'.trim(),
+          episode: '${e['episode'] ?? ''}'
+              .trim()
+              .replaceFirst(RegExp('episode', caseSensitive: false), 'Ep'),
+          day: '${e['day_updated'] ?? ''}'.trim(),
+        ),
+  ];
+}
+
+/// Cocokin judul Otakudesu ke id AniList (biar bisa dibuka di halaman detail).
+Future<int?> otakudesuToAid(String title) async {
+  final r = await anilistSearch(title);
+  if (r.isEmpty) return null;
+  SearchItem? best;
+  var bs = -1.0;
+  for (final it in r) {
+    final s = _score(title, it.title);
+    if (s > bs) {
+      bs = s;
+      best = it;
+    }
+  }
+  return best?.aid;
 }
