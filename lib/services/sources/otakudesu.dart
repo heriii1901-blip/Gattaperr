@@ -4,7 +4,7 @@ import 'anilist.dart';
 
 /// Alamat backend scraper. Tes di Windows: localhost.
 /// Nanti kalau sudah di-deploy ke Vercel, ganti ke https://NAMA-PROYEK.vercel.app/api
-const String kOtakudesuApi = 'https://gattaperr-api.vercel.app/api';
+const String kOtakudesuApi = 'https://navigation-adequate-hamburg-lovely.trycloudflare.com/api';
 
 const _slow = Duration(seconds: 30);
 
