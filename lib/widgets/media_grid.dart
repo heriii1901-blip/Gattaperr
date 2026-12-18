@@ -31,6 +31,7 @@ class MediaGrid extends StatelessWidget {
 
     if (type == 'anime') {
       return GridView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: pad,
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 150,
