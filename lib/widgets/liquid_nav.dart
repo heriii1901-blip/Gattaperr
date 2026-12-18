@@ -5,7 +5,8 @@ import '../theme.dart';
 class NavItemData {
   final String label;
   final IconData icon;
-  const NavItemData(this.label, this.icon);
+  final int badge; // angka notif di ikon (0 = nggak tampil)
+  const NavItemData(this.label, this.icon, {this.badge = 0});
 }
 
 /// Navigasi bawah mengambang (efek kaca) dengan pill yang pindahnya kayak cairan
@@ -78,7 +79,14 @@ class _LiquidNavState extends State<LiquidNav> with SingleTickerProviderStateMix
               scale: down ? .8 : 1,
               duration: Duration(milliseconds: down ? 100 : 450),
               curve: down ? Curves.easeOut : Curves.elasticOut,
-              child: Icon(it.icon, size: 22, color: color),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Icon(it.icon, size: 22, color: color),
+                  if (it.badge > 0)
+                    Positioned(right: -9, top: -6, child: _Badge(it.badge)),
+                ],
+              ),
             ),
             const SizedBox(height: 3),
             Text(it.label, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: color)),
@@ -178,6 +186,31 @@ class _LiquidNavState extends State<LiquidNav> with SingleTickerProviderStateMix
           ),
         ]);
       }),
+    );
+  }
+}
+
+/// Bulatan angka notif di pojok ikon menu (gaya WhatsApp).
+class _Badge extends StatelessWidget {
+  final int n;
+  const _Badge(this.n);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = GColors.of(context);
+    return Container(
+      constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: c.ac,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: c.sf, width: 1.5),
+      ),
+      child: Text(
+        n > 9 ? '9+' : '$n',
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: c.bg),
+      ),
     );
   }
 }
