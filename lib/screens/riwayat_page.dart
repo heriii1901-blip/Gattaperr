@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import '../widgets/manga_history.dart';
+import '../widgets/select_bar.dart';
 
 import '../state/app_store.dart';
 import '../state/watch_store.dart';
@@ -25,6 +26,7 @@ class RiwayatPage extends StatefulWidget {
 
 class _RiwayatPageState extends State<RiwayatPage> {
   int _tab = 0;
+  final Set<int> _sel = {}; // id anime yang lagi dipilih (mode seleksi)
 
   void _open(int aid) => Navigator.of(context).push(
     MaterialPageRoute(
@@ -40,24 +42,22 @@ class _RiwayatPageState extends State<RiwayatPage> {
     ),
   );
 
-  Future<void> _delete(WatchState w) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('Hapus ${w.title} dari riwayat?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Batal'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Hapus'),
-          ),
-        ],
-      ),
+  void _toggle(int aid) {
+    setState(() {
+      if (!_sel.add(aid)) _sel.remove(aid);
+    });
+  }
+
+  Future<void> _deleteSel() async {
+    final ok = await confirmDelete(
+      context,
+      'Hapus ${_sel.length} anime dari riwayat?',
     );
-    if (ok == true) WatchStore.instance.removeHistory(w.aid);
+    if (!ok || !mounted) return;
+    for (final aid in _sel.toList()) {
+      WatchStore.instance.removeHistory(aid);
+    }
+    setState(_sel.clear);
   }
 
   @override
@@ -98,7 +98,10 @@ class _RiwayatPageState extends State<RiwayatPage> {
                     Expanded(
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => setState(() => _tab = i),
+                        onTap: () => setState(() {
+                          _tab = i;
+                          _sel.clear();
+                        }),
                         child: Center(
                           child: Text(
                             label,
@@ -127,7 +130,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
                   child: Text('Riwayat kosong.', style: TextStyle(color: g.mu)),
                 );
               }
-              return ListView.builder(
+              final listView = ListView.builder(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, kNavSpace),
                 itemCount: list.length,
                 itemBuilder: (_, i) {
@@ -162,6 +165,22 @@ class _RiwayatPageState extends State<RiwayatPage> {
                   );
                 },
               );
+              return Column(
+                children: [
+                  if (_sel.isNotEmpty)
+                    SelectBar(
+                      count: _sel.length,
+                      onClose: () => setState(_sel.clear),
+                      onAll: () => setState(
+                        () => _sel.addAll(list.map((w) => w.aid)),
+                      ),
+                      onDelete: _deleteSel,
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  Expanded(child: listView),
+                ],
+              );
             },
           ),
         ),
@@ -171,11 +190,13 @@ class _RiwayatPageState extends State<RiwayatPage> {
 
   Widget _row(WatchState w, GColors g) {
     final t = DateTime.fromMillisecondsSinceEpoch(w.at);
+    final selecting = _sel.isNotEmpty;
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: () => _open(w.aid),
-      onLongPress: () => _delete(w),
-      onSecondaryTap: () => _delete(w),
+      // lagi mode seleksi: tap = pilih/batal pilih; tahan lama = mulai seleksi
+      onTap: selecting ? () => _toggle(w.aid) : () => _open(w.aid),
+      onLongPress: () => _toggle(w.aid),
+      onSecondaryTap: () => _toggle(w.aid),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
@@ -246,6 +267,10 @@ class _RiwayatPageState extends State<RiwayatPage> {
                 ],
               ),
             ),
+            if (selecting) ...[
+              const SizedBox(width: 12),
+              SelectCircle(on: _sel.contains(w.aid)),
+            ],
           ],
         ),
       ),
