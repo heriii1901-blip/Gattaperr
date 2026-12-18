@@ -6,7 +6,10 @@ import '../data/models.dart';
 import '../state/app_store.dart';
 import '../state/search_model.dart';
 import '../theme.dart';
+import '../services/sources/otakudesu.dart';
+import '../widgets/anime_card.dart';
 import '../widgets/cat_pills.dart';
+import '../widgets/common.dart';
 import '../widgets/search_results.dart';
 import 'anime_detail_page.dart';
 
@@ -30,6 +33,112 @@ class _CariPageState extends State<CariPage> {
   Timer? _deb;
   String _cat = 'anime';
   String _q = ''; // kata yang benar-benar dicari
+  Future<List<OtakuLatest>>? _latest; // anime baru update dari scraper (tampil pas belum ngetik)
+  String? _opening; // judul yang lagi dicocokin ke AniList
+
+  @override
+  void initState() {
+    super.initState();
+    _latest = otakudesuLatest();
+  }
+
+  Future<void> _reloadLatest() async {
+    final f = otakudesuLatest();
+    setState(() => _latest = f);
+    try {
+      await f;
+    } catch (_) {
+      // errornya ditampilkan FutureBuilder
+    }
+  }
+
+  // klik anime di daftar baru update -> cocokin ke AniList -> buka detail
+  Future<void> _openLatest(OtakuLatest it) async {
+    if (_opening != null) return;
+    setState(() => _opening = it.title);
+    int? aid;
+    try {
+      aid = await otakudesuToAid(it.title);
+    } catch (_) {
+      aid = null;
+    }
+    if (!mounted) return;
+    setState(() => _opening = null);
+    if (aid != null) {
+      widget.store.setCariView(aid);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Anime ini nggak ketemu di AniList')),
+      );
+    }
+  }
+
+  Widget _latestView(GColors g) => FutureBuilder<List<OtakuLatest>>(
+    future: _latest,
+    builder: (context, snap) {
+      if (snap.connectionState != ConnectionState.done) {
+        return const Center(child: CircularProgressIndicator());
+      }
+      final list = snap.data;
+      if (snap.hasError || list == null || list.isEmpty) {
+        return Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Gagal memuat anime terbaru.\nPastikan scraper lagi jalan.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: g.mu),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton(
+                onPressed: _reloadLatest,
+                child: const Text('Coba lagi'),
+              ),
+            ],
+          ),
+        );
+      }
+      return RefreshIndicator(
+        onRefresh: _reloadLatest,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, kNavSpace),
+          children: [
+            if (_opening != null) const LinearProgressIndicator(minHeight: 2),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10, top: 4),
+              child: Text(
+                'Baru update',
+                style: TextStyle(
+                  color: g.tx,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16,
+                ),
+              ),
+            ),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 150,
+                childAspectRatio: 2 / 3,
+                mainAxisSpacing: 10,
+                crossAxisSpacing: 10,
+              ),
+              itemCount: list.length,
+              itemBuilder: (_, i) => AnimeCard(
+                title: list[i].title,
+                cover: list[i].thumb,
+                badge: list[i].episode,
+                onTap: () => _openLatest(list[i]),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 
   @override
   void dispose() {
@@ -165,12 +274,14 @@ class _CariPageState extends State<CariPage> {
               ),
             Expanded(
               child: _q.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Ketik untuk mencari.',
-                        style: TextStyle(color: g.mu),
-                      ),
-                    )
+                  ? (_cat == 'anime'
+                        ? _latestView(g)
+                        : Center(
+                            child: Text(
+                              'Ketik untuk mencari.',
+                              style: TextStyle(color: g.mu),
+                            ),
+                          ))
                   : SearchResults(
                       type: _cat,
                       state: cur,
