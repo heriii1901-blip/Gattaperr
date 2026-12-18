@@ -2,12 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../state/app_store.dart';
-import '../widgets/add_dialog.dart';
 import '../widgets/liquid_nav.dart';
 import 'cari_page.dart';
 import 'koleksi_page.dart';
 import 'profil_page.dart';
 import 'riwayat_page.dart';
+import 'terbaru_page.dart';
 
 class HomeShell extends StatefulWidget {
   final AppStore store;
@@ -23,6 +23,7 @@ class _HomeShellState extends State<HomeShell> {
   static const _items = [
     NavItemData(kNameKoleksi, Icons.collections_bookmark_rounded),
     NavItemData('Riwayat', Icons.history_rounded),
+    NavItemData('Terbaru', Icons.new_releases_rounded),
     NavItemData('Cari', Icons.search_rounded),
     NavItemData('Profil', Icons.person_rounded),
   ];
@@ -33,23 +34,6 @@ class _HomeShellState extends State<HomeShell> {
     widget.store.setView(null);
     widget.store.setCariView(null);
     setState(() => _page = i);
-  }
-
-  // tombol + : tambah judul ke Koleksi
-  void _add() {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AddDialog(
-        onSave: (t, n, s) {
-          Navigator.of(ctx).pop();
-          widget.store.save(t, n, s);
-          widget.store.setCat(t);
-          widget.store.setView(null);
-          widget.store.setCariView(null);
-          setState(() => _page = 0);
-        },
-      ),
-    );
   }
 
   @override
@@ -66,23 +50,26 @@ class _HomeShellState extends State<HomeShell> {
             Positioned.fill(
               child: Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        _items[_page].label,
-                        style: Theme.of(context).textTheme.headlineSmall
-                            ?.copyWith(fontWeight: FontWeight.w800),
+                  // Koleksi bikin judul sendiri (soalnya ada tombol cari/urutkan/titik tiga)
+                  if (_page != 0)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _items[_page].label,
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
                       ),
                     ),
-                  ),
                   Expanded(
                     child: IndexedStack(
                       index: _page,
                       children: [
                         KoleksiPage(store: widget.store),
                         RiwayatPage(store: widget.store),
+                        TerbaruPage(store: widget.store),
                         CariPage(store: widget.store),
                         ProfilPage(store: widget.store),
                       ],
@@ -99,7 +86,6 @@ class _HomeShellState extends State<HomeShell> {
                 items: _items,
                 index: _page,
                 onChanged: _go,
-                onAdd: _add,
               ),
             ),
           ],
