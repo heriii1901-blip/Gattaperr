@@ -63,7 +63,9 @@ class _RiwayatPageState extends State<RiwayatPage> {
   @override
   Widget build(BuildContext context) {
     final g = GColors.of(context);
-    return Column(
+    return Material(
+      color: Colors.transparent,
+      child: Column(
       children: [
         Container(
           height: 44,
@@ -185,6 +187,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
           ),
         ),
       ],
+      ),
     );
   }
 
