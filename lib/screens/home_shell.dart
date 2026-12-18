@@ -19,6 +19,10 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _page = 0;
+  int _seenGenre = 0;
+
+  // menu yang dapat angka notif: Terbaru (isinya episode baru dari judul di Koleksi)
+  static const _badgePage = 2;
 
   static const _items = [
     NavItemData(kNameKoleksi, Icons.collections_bookmark_rounded),
@@ -28,8 +32,35 @@ class _HomeShellState extends State<HomeShell> {
     NavItemData('Profil', Icons.person_rounded),
   ];
 
+  @override
+  void initState() {
+    super.initState();
+    _seenGenre = widget.store.genreSeq;
+    widget.store.addListener(_onStore);
+    // cek episode baru pas app dibuka (maksimal sejam sekali), setelah layar pertama jadi
+    WidgetsBinding.instance.addPostFrameCallback((_) => widget.store.autoRefresh());
+  }
+
+  @override
+  void dispose() {
+    widget.store.removeListener(_onStore);
+    super.dispose();
+  }
+
+  void _onStore() {
+    if (!mounted) return;
+    setState(() {
+      // klik genre di halaman detail -> pindah ke menu Koleksi
+      if (widget.store.genreSeq != _seenGenre) {
+        _seenGenre = widget.store.genreSeq;
+        _page = 0;
+      }
+    });
+  }
+
   // pindah menu: tab Koleksi balik ke Anime, detail anime yang lagi terbuka ditutup
   void _go(int i) {
+    if (i == _badgePage || _page == _badgePage) widget.store.markUpdatesSeen();
     if (i != _page) widget.store.setCat('anime');
     widget.store.setView(null);
     widget.store.setCariView(null);
@@ -39,6 +70,11 @@ class _HomeShellState extends State<HomeShell> {
   @override
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).viewPadding.bottom;
+    final unread = _page == _badgePage ? 0 : widget.store.unreadUpdates;
+    final navItems = [
+      for (final (i, it) in _items.indexed)
+        i == _badgePage ? NavItemData(it.label, it.icon, badge: unread) : it,
+    ];
 
     return Scaffold(
       resizeToAvoidBottomInset: false, // keyboard nggak ndorong nav ke atas
@@ -83,7 +119,7 @@ class _HomeShellState extends State<HomeShell> {
               right: 14,
               bottom: 14 + bottomInset,
               child: LiquidNav(
-                items: _items,
+                items: navItems,
                 index: _page,
                 onChanged: _go,
               ),
