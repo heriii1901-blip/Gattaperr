@@ -16,12 +16,17 @@ class AppStore extends ChangeNotifier {
   static const _kData = 'gattaper:data';
   static const _kTheme = 'gattaper:theme';
   static const _kUpdates = 'gattaper:updates';
+  static const _kSeen = 'gattaper:updates_seen';
+  static const _kLastCheck = 'gattaper:last_check';
 
   final SharedPreferences _sp;
 
   List<CollectionItem> items = [];
   List<UpdateEntry> updates = []; // isi menu Terbaru, yang paling baru di atas
   bool refreshing = false; // lagi ngecek episode baru
+  int updatesSeen = 0; // kapan terakhir buka menu Terbaru (ms), buat angka notif
+  String genreQuery = ''; // genre yang diklik dari halaman detail
+  int genreSeq = 0; // naik tiap ada klik genre baru
   ThemeMode themeMode = ThemeMode.system;
   String cat = 'anime'; // tab aktif di Koleksi
   int? viewAid; // anime yang lagi dibuka detailnya dari Koleksi
@@ -55,6 +60,7 @@ class AppStore extends ChangeNotifier {
         // data rusak -> mulai kosong
       }
     }
+    s.updatesSeen = sp.getInt(_kSeen) ?? 0;
     switch (sp.getString(_kTheme)) {
       case 'light':
         s.themeMode = ThemeMode.light;
@@ -89,12 +95,16 @@ class AppStore extends ChangeNotifier {
     refreshing = true;
     notifyListeners();
     final eps = <int, int>{}; // id item -> jumlah episode terbaru
+    final genres = <int, List<String>>{}; // id item -> genre (buat isi item lama)
     final fresh = <UpdateEntry>[];
+    var ok = 0;
     try {
       final targets = items.where((x) => x.t == 'anime' && x.aid != null);
       for (final x in targets.toList()) {
         try {
           final d = await anilistDetail(x.aid!); // sengaja nggak lewat cache
+          ok++;
+          if (x.genres.isEmpty && d.genres.isNotEmpty) genres[x.id] = d.genres;
           final aired = airedEps(d);
           if (aired == null) continue;
           final old = x.eps;
@@ -118,21 +128,69 @@ class AppStore extends ChangeNotifier {
           // satu anime gagal dicek -> lanjut yang lain
         }
       }
-      if (eps.isNotEmpty) {
+      if (eps.isNotEmpty || genres.isNotEmpty) {
         items = items
-            .map((x) => eps.containsKey(x.id) ? x.copyWith(eps: eps[x.id]) : x)
+            .map(
+              (x) => (eps.containsKey(x.id) || genres.containsKey(x.id))
+                  ? x.copyWith(eps: eps[x.id], genres: genres[x.id])
+                  : x,
+            )
             .toList();
       }
       if (fresh.isNotEmpty) {
         updates = [...fresh.reversed, ...updates].take(100).toList();
         _persistUpdates();
       }
-      if (eps.isNotEmpty) _persist();
+      if (eps.isNotEmpty || genres.isNotEmpty) _persist();
+      if (ok > 0) {
+        _sp.setInt(_kLastCheck, DateTime.now().millisecondsSinceEpoch);
+      }
     } finally {
       refreshing = false;
       notifyListeners();
     }
     return fresh.length;
+  }
+
+  /// Cek otomatis pas app dibuka, tapi maksimal sejam sekali.
+  Future<void> autoRefresh() async {
+    final last = _sp.getInt(_kLastCheck) ?? 0;
+    if (DateTime.now().millisecondsSinceEpoch - last < 3600000) return;
+    await refreshLibrary();
+  }
+
+  /// Jumlah episode baru yang belum dilihat (angka notif di menu Terbaru).
+  int get unreadUpdates => updates.where((u) => u.ts > updatesSeen).length;
+
+  void markUpdatesSeen() {
+    if (unreadUpdates == 0) return;
+    updatesSeen = DateTime.now().millisecondsSinceEpoch;
+    _sp.setInt(_kSeen, updatesSeen);
+    notifyListeners();
+  }
+
+  /// Hapus judul dari Koleksi (beserta barisnya di Terbaru).
+  void removeItems(Set<int> ids) {
+    final gone = items
+        .where((x) => ids.contains(x.id))
+        .map((x) => x.aid)
+        .whereType<int>()
+        .toSet();
+    items = items.where((x) => !ids.contains(x.id)).toList();
+    if (gone.isNotEmpty) {
+      updates = updates.where((u) => !gone.contains(u.aid)).toList();
+      _persistUpdates();
+    }
+    _persist();
+  }
+
+  /// Klik genre di halaman detail: tutup detail, buka Koleksi, genre masuk ke kolom cari.
+  void searchGenre(String genre) {
+    viewAid = null;
+    cariAid = null;
+    genreQuery = genre;
+    genreSeq++;
+    notifyListeners();
   }
 
   /// Hapus dari Riwayat doang (item di Koleksi tetap ada).
@@ -161,6 +219,7 @@ class AppStore extends ChangeNotifier {
           seasons: const [1],
           ts: now,
           eps: airedEps(a),
+          genres: a.genres,
         ),
         ...items,
       ];
