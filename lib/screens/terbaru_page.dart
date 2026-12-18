@@ -1,0 +1,106 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/models.dart';
+import '../state/app_store.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import 'anime_detail_page.dart';
+
+/// Menu Terbaru: episode baru dari anime di Koleksi.
+/// Diisi tiap kali Koleksi di-refresh (tarik ke bawah di Koleksi, atau tarik di sini).
+class TerbaruPage extends StatelessWidget {
+  final AppStore store;
+  const TerbaruPage({super.key, required this.store});
+
+  void _open(BuildContext context, int aid) => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (ctx) => Scaffold(
+        body: SafeArea(
+          child: AnimeDetailPage(
+            aid: aid,
+            store: store,
+            onBack: () => Navigator.of(ctx).pop(),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: store,
+    builder: (context, _) {
+      final g = GColors.of(context);
+      final list = store.updates;
+      return RefreshIndicator(
+        onRefresh: () async {
+          await store.refreshLibrary();
+        },
+        child: list.isEmpty
+            ? ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(32, 80, 32, kNavSpace),
+                children: [
+                  Icon(Icons.new_releases_outlined, size: 48, color: g.mu),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Belum ada episode baru.\nTarik ke bawah buat cek update anime di $kNameKoleksi.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: g.mu, height: 1.4),
+                  ),
+                ],
+              )
+            : ListView.builder(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, kNavSpace),
+                itemCount: list.length,
+                itemBuilder: (_, i) {
+                  final u = list[i];
+                  return InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => _open(context, u.aid),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 52,
+                            height: 74,
+                            child: CoverBox(
+                              name: u.title,
+                              url: u.cover,
+                              radius: 10,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  u.title,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Episode ${u.ep} • ${ago(u.ts)}',
+                                  style: TextStyle(fontSize: 12, color: g.mu),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+      );
+    },
+  );
+}
