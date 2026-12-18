@@ -172,3 +172,53 @@ Future<AnimeDetailData> anilistDetail(int id) async {
 }
 
 const anilist = Source('AniList', anilistSearch);
+
+const _findQuery = r'''
+query ($q: String, $genres: [String], $sort: [MediaSort], $n: Int) {
+  Page(perPage: $n) {
+    media(search: $q, genre_in: $genres, type: ANIME, isAdult: false, sort: $sort) {
+      id idMal
+      title { romaji english }
+      coverImage { large }
+      format seasonYear
+    }
+  }
+}''';
+
+/// Cari anime lewat judul dan/atau genre, dengan urutan pilihan.
+/// sort: match | popular | score | newest
+Future<List<SearchItem>> anilistFind(
+  String q, {
+  List<String> genres = const [],
+  String sort = 'match',
+}) async {
+  final hasQ = q.trim().isNotEmpty;
+  const sorts = {
+    'popular': 'POPULARITY_DESC',
+    'score': 'SCORE_DESC',
+    'newest': 'START_DATE_DESC',
+  };
+  final s = sorts[sort] ?? (hasQ ? 'SEARCH_MATCH' : 'POPULARITY_DESC');
+  final d = await _gql(_findQuery, {
+    'q': hasQ ? q.trim() : null,
+    'genres': genres.isEmpty ? null : genres,
+    'sort': [s],
+    'n': 24,
+  });
+  final media = (d['Page']['media'] as List).cast<Map<String, dynamic>>();
+  return media.map((m) {
+    final t = m['title'] as Map<String, dynamic>;
+    final fmt = _format[m['format']];
+    final year = m['seasonYear'];
+    return SearchItem(
+      id: 'anilist:${m['id']}',
+      aid: (m['id'] as num).toInt(),
+      type: 'anime',
+      title: _pick(t['romaji'], t['english']),
+      cover: _s(m['coverImage']?['large']),
+      sub: [if (fmt != null) fmt, if (year != null) '$year'].join(' • '),
+      source: 'AniList',
+      ratio: 2 / 3,
+    );
+  }).toList();
+}
