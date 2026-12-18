@@ -89,6 +89,9 @@ export function home(req, res) {
     })
     .catch((e) => {
       console.log(e.message);
+      if (!res.headersSent) {
+        res.status(502).json({ status: "error", message: e.message });
+      }
     });
 }
 export function completeAnimeList(req, res) {
@@ -97,8 +100,9 @@ export function completeAnimeList(req, res) {
     typeof params === "undefined" ? "" : params === "1" ? "" : `page/${params}`;
   const fullUrl = `${baseUrl}${completeAnime}${page}`;
   console.log(fullUrl);
-  Axios.get(fullUrl, {
-    headers
+  Axios.get(baseUrl, {
+    headers,
+    timeout: 8000
   })
     .then((response) => {
       const $ = load(response.data);
