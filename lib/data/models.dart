@@ -36,7 +36,8 @@ class CollectionItem {
   final int ts;
   final bool hid;
   final int? eps; // episode yang sudah tayang saat terakhir dicek (buat deteksi episode baru)
-
+  final List<String> genres; // buat pencarian genre di Koleksi
+  
   const CollectionItem({
     required this.id,
     required this.t,
@@ -49,9 +50,16 @@ class CollectionItem {
     required this.ts,
     this.hid = false,
     this.eps,
+    this.genres = const [],
   });
 
-  CollectionItem copyWith({List<int>? seasons, int? ts, bool? hid, int? eps}) =>
+  CollectionItem copyWith({
+    List<int>? seasons,
+    int? ts,
+    bool? hid,
+    int? eps,
+    List<String>? genres,
+  }) =>
       CollectionItem(
         id: id,
         t: t,
@@ -64,8 +72,8 @@ class CollectionItem {
         ts: ts ?? this.ts,
         hid: hid ?? this.hid,
         eps: eps ?? this.eps,
+        genres: genres ?? this.genres,
       );
-
   Map<String, dynamic> toJson() => {
     'id': id,
     't': t,
@@ -78,6 +86,7 @@ class CollectionItem {
     'ts': ts,
     'hid': hid,
     'eps': eps,
+    'genres': genres,
   };
 
   factory CollectionItem.fromJson(Map<String, dynamic> j) => CollectionItem(
@@ -94,6 +103,7 @@ class CollectionItem {
     ts: (j['ts'] as num).toInt(),
     hid: j['hid'] == true,
     eps: (j['eps'] as num?)?.toInt(),
+    genres: ((j['genres'] as List?) ?? const []).map((e) => '$e').toList(),
   );
 }
 
