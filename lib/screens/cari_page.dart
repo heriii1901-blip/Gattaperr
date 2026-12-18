@@ -17,8 +17,37 @@ const _debounce = Duration(
   milliseconds: 600,
 ); // setelah berhenti ngetik, pencarian jalan otomatis
 
-/// Menu Cari: ketik judul -> cari anime (AniList), video (Dailymotion), foto (Wallhaven + Openverse)
-/// sekaligus. Klik anime -> halaman detail.
+// Genre bawaan AniList. Namanya harus persis, soalnya dikirim apa adanya ke AniList.
+const _kGenres = [
+  'Action',
+  'Adventure',
+  'Comedy',
+  'Drama',
+  'Ecchi',
+  'Fantasy',
+  'Horror',
+  'Mahou Shoujo',
+  'Mecha',
+  'Music',
+  'Mystery',
+  'Psychological',
+  'Romance',
+  'Sci-Fi',
+  'Slice of Life',
+  'Sports',
+  'Supernatural',
+  'Thriller',
+];
+
+const _kSorts = {
+  'match': 'Paling cocok',
+  'popular': 'Terpopuler',
+  'score': 'Skor tertinggi',
+  'newest': 'Terbaru',
+};
+
+/// Menu Cari: ketik judul atau pilih genre -> cari anime (AniList), video (Dailymotion),
+/// foto (Wallhaven + Openverse). Klik anime -> halaman detail.
 class CariPage extends StatefulWidget {
   final AppStore store;
   const CariPage({super.key, required this.store});
@@ -33,8 +62,12 @@ class _CariPageState extends State<CariPage> {
   Timer? _deb;
   String _cat = 'anime';
   String _q = ''; // kata yang benar-benar dicari
+  List<String> _genres = []; // genre yang dipilih di Filter
+  String _sort = 'match'; // urutan hasil anime
   Future<List<OtakuLatest>>? _latest; // anime baru update dari scraper (tampil pas belum ngetik)
   String? _opening; // judul yang lagi dicocokin ke AniList
+
+  bool get _filtering => _genres.isNotEmpty || _sort != 'match';
 
   @override
   void initState() {
@@ -52,6 +85,26 @@ class _CariPageState extends State<CariPage> {
     } catch (_) {
       // errornya ditampilkan FutureBuilder
     }
+  }
+
+  void _run() => _model.run(_q, genres: _genres, sort: _sort);
+
+  void _setGenres(List<String> list) {
+    setState(() {
+      _genres = list;
+      _cat = 'anime';
+    });
+    _run();
+  }
+
+  Future<void> _openFilter() async {
+    final r = await showModalBottomSheet<List<String>>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _FilterSheet(selected: _genres),
+    );
+    if (r != null && mounted) _setGenres(r);
   }
 
   // klik anime di daftar baru update -> cocokin ke AniList -> buka detail
@@ -157,7 +210,7 @@ class _CariPageState extends State<CariPage> {
       if (v.isNotEmpty)
         _cat = 'anime'; // tiap pencarian baru, arahkan ke tab utama
     });
-    _model.run(v);
+    _run();
   }
 
   // Berhenti ngetik sebentar -> cari otomatis
@@ -186,6 +239,24 @@ class _CariPageState extends State<CariPage> {
     setState(() {});
   }
 
+  void _onMore(String v) {
+    if (v == 'reload') {
+      _reloadLatest();
+    } else if (v == 'clear') {
+      setState(() {
+        _genres = [];
+        _sort = 'match';
+      });
+      _run();
+    } else if (v.startsWith('sort:')) {
+      setState(() {
+        _sort = v.substring(5);
+        _cat = 'anime';
+      });
+      _run();
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.store,
@@ -200,6 +271,54 @@ class _CariPageState extends State<CariPage> {
       }
       return _body(context);
     },
+  );
+
+  // tombol kecil di samping kolom cari (Filter + Lainnya), cuma muncul di tab Anime
+  Widget _tools() => Row(
+    key: const ValueKey('tools'),
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      const SizedBox(width: 4),
+      IconButton(
+        tooltip: 'Filter',
+        padding: EdgeInsets.zero,
+        constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+        icon: Badge(
+          isLabelVisible: _genres.isNotEmpty,
+          label: Text('${_genres.length}'),
+          child: const Icon(Icons.filter_list_rounded),
+        ),
+        onPressed: _openFilter,
+      ),
+      PopupMenuButton<String>(
+        tooltip: 'Lainnya',
+        padding: EdgeInsets.zero,
+        icon: const Icon(Icons.more_vert_rounded),
+        onSelected: _onMore,
+        itemBuilder: (_) => [
+          const PopupMenuItem<String>(
+            enabled: false,
+            child: Text('Urutkan hasil'),
+          ),
+          for (final e in _kSorts.entries)
+            CheckedPopupMenuItem<String>(
+              value: 'sort:${e.key}',
+              checked: _sort == e.key,
+              child: Text(e.value),
+            ),
+          const PopupMenuDivider(),
+          const PopupMenuItem<String>(
+            value: 'reload',
+            child: Text('Muat ulang Baru update'),
+          ),
+          PopupMenuItem<String>(
+            value: 'clear',
+            enabled: _filtering,
+            child: const Text('Hapus semua filter'),
+          ),
+        ],
+      ),
+    ],
   );
 
   Widget _body(BuildContext context) {
@@ -224,34 +343,86 @@ class _CariPageState extends State<CariPage> {
                   .where((k) => k.key != _cat && res[k.key]!.items.isNotEmpty)
                   .toList()
             : <Cat>[];
+        // belum ada yang dicari: anime tampil "Baru update", video/foto tampil petunjuk
+        final blank = _q.isEmpty && (_cat != 'anime' || !_filtering);
 
         return Column(
           children: [
             CatPills(cat: _cat, onChanged: (k) => setState(() => _cat = k)),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-              child: TextField(
-                controller: _ctl,
-                textInputAction: TextInputAction.search,
-                onChanged: _onChanged,
-                onSubmitted: _onSubmit,
-                decoration: InputDecoration(
-                  hintText: 'Cari anime, video, foto…',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: _ctl.text.isEmpty
-                      ? null
-                      : IconButton(
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: _clear,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _ctl,
+                      textInputAction: TextInputAction.search,
+                      onChanged: _onChanged,
+                      onSubmitted: _onSubmit,
+                      decoration: InputDecoration(
+                        hintText: 'Cari anime, video, foto…',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _ctl.text.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: _clear,
+                              ),
+                        filled: true,
+                        fillColor: g.sf,
+                        contentPadding: const EdgeInsets.symmetric(
+                          vertical: 12,
                         ),
-                  filled: true,
-                  fillColor: g.sf,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                  border: border(g.ln),
-                  enabledBorder: border(g.ln),
-                  focusedBorder: border(g.ac, 1.5),
-                ),
+                        border: border(g.ln),
+                        enabledBorder: border(g.ln),
+                        focusedBorder: border(g.ac, 1.5),
+                      ),
+                    ),
+                  ),
+                  // pindah ke Video/Foto: tombol memudar, kolom cari melebar pelan-pelan
+                  AnimatedSize(
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeOutCubic,
+                    alignment: Alignment.centerRight,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      layoutBuilder: (current, previous) => Stack(
+                        alignment: Alignment.centerRight,
+                        children: [...previous, if (current != null) current],
+                      ),
+                      child: _cat == 'anime'
+                          ? _tools()
+                          : const SizedBox(key: ValueKey('none'), height: 40),
+                    ),
+                  ),
+                ],
               ),
+            ),
+            // genre yang lagi dipilih, bisa dihapus satu-satu
+            AnimatedSize(
+              duration: const Duration(milliseconds: 250),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: (_cat == 'anime' && _genres.isNotEmpty)
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Wrap(
+                          spacing: 8,
+                          children: [
+                            for (final x in _genres)
+                              InputChip(
+                                label: Text(x),
+                                visualDensity: VisualDensity.compact,
+                                onDeleted: () =>
+                                    _setGenres([..._genres]..remove(x)),
+                              ),
+                          ],
+                        ),
+                      ),
+                    )
+                  : const SizedBox(width: double.infinity),
             ),
             if (others.isNotEmpty)
               Padding(
@@ -275,7 +446,7 @@ class _CariPageState extends State<CariPage> {
                 ),
               ),
             Expanded(
-              child: _q.isEmpty
+              child: blank
                   ? (_cat == 'anime'
                         ? _latestView(g)
                         : Center(
@@ -293,6 +464,84 @@ class _CariPageState extends State<CariPage> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Lembar Filter (muncul dari bawah): pilih satu atau beberapa genre.
+class _FilterSheet extends StatefulWidget {
+  final List<String> selected;
+  const _FilterSheet({required this.selected});
+
+  @override
+  State<_FilterSheet> createState() => _FilterSheetState();
+}
+
+class _FilterSheetState extends State<_FilterSheet> {
+  late final Set<String> _sel = {...widget.selected};
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GColors.of(context);
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Filter',
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 14),
+            Text('Genre', style: TextStyle(color: g.mu, fontSize: 13)),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final x in _kGenres)
+                  FilterChip(
+                    label: Text(x),
+                    selected: _sel.contains(x),
+                    onSelected: (v) {
+                      setState(() {
+                        if (v) {
+                          _sel.add(x);
+                        } else {
+                          _sel.remove(x);
+                        }
+                      });
+                    },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: _sel.isEmpty
+                      ? null
+                      : () {
+                          setState(_sel.clear);
+                        },
+                  child: const Text('Reset'),
+                ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, _sel.toList()),
+                  child: Text(
+                    _sel.isEmpty ? 'Terapkan' : 'Terapkan (${_sel.length})',
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
