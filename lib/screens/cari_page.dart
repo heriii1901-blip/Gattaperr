@@ -44,7 +44,9 @@ class _CariPageState extends State<CariPage> {
 
   Future<void> _reloadLatest() async {
     final f = otakudesuLatest();
-    setState(() => _latest = f);
+    setState(() {
+      _latest = f;
+    });
     try {
       await f;
     } catch (_) {
