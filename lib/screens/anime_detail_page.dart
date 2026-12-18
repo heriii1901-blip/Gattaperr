@@ -157,6 +157,12 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
     if (_newestFirst) _loadAll();
   }
 
+  // klik genre -> balik ke Koleksi, genre-nya masuk ke kolom cari
+  void _goGenre(String genre) {
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    widget.store.searchGenre(genre);
+  }
+
   void _openEp(EpisodeItem e) {
     final d = _d;
     if (d == null) return;
@@ -419,14 +425,18 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
       runSpacing: 8,
       children: [
         for (final x in d.genres)
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: g.sf,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: g.ln),
+          InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: () => _goGenre(x),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: g.sf,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: g.ln),
+              ),
+              child: Text(x, style: TextStyle(color: g.tx, fontSize: 12)),
             ),
-            child: Text(x, style: TextStyle(color: g.tx, fontSize: 12)),
           ),
       ],
     ),
