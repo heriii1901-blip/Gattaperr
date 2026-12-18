@@ -12,11 +12,15 @@ class MediaGrid extends StatelessWidget {
   final String type;
   final List<CollectionItem> list;
   final void Function(int aid)? onOpen;
+  final Set<int> selected; // id item yang lagi dipilih (mode seleksi)
+  final void Function(CollectionItem)? onSelect;
   const MediaGrid({
     super.key,
     required this.type,
     required this.list,
     this.onOpen,
+    this.selected = const {},
+    this.onSelect,
   });
 
   @override
@@ -29,7 +33,7 @@ class MediaGrid extends StatelessWidget {
     }
     const pad = EdgeInsets.fromLTRB(20, 4, 20, kNavSpace);
 
-    if (type == 'anime') {
+    if (type == 'anime' || type == 'manga') {
       return GridView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: pad,
@@ -47,7 +51,12 @@ class MediaGrid extends StatelessWidget {
             title: d.n,
             cover: d.cover,
             badge: d.seasons.length > 1 ? '${d.seasons.length} season' : null,
-            onTap: aid == null ? null : () => onOpen?.call(aid),
+            selected: selected.contains(d.id),
+            // lagi mode seleksi: tap = pilih/batal pilih; tahan lama = mulai seleksi
+            onTap: selected.isNotEmpty
+                ? () => onSelect?.call(d)
+                : (aid == null ? null : () => onOpen?.call(aid)),
+            onLongPress: onSelect == null ? null : () => onSelect!(d),
           );
         },
       );
