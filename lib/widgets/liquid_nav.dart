@@ -9,19 +9,17 @@ class NavItemData {
 }
 
 /// Navigasi bawah mengambang (efek kaca) dengan pill yang pindahnya kayak cairan
-/// dan tombol + menonjol di tengah. Jumlah menu harus genap; tombol + diselipkan di tengah.
+/// Semua menu sama besar, nggak ada tombol tambahan.
 class LiquidNav extends StatefulWidget {
   final List<NavItemData> items;
   final int index;
   final ValueChanged<int> onChanged;
-  final VoidCallback onAdd;
-
+  
   const LiquidNav({
     super.key,
     required this.items,
     required this.index,
     required this.onChanged,
-    required this.onAdd,
   });
 
   @override
@@ -30,7 +28,7 @@ class LiquidNav extends StatefulWidget {
 
 class _LiquidNavState extends State<LiquidNav> with SingleTickerProviderStateMixin {
   static const _navH = 64.0;
-  static const _lift = 26.0; // ruang tambahan di atas nav buat tombol +
+  static const _lift = 0.0;
   static const _pillW = 62.0;
   static const _pillH = 48.0;
 
@@ -38,9 +36,9 @@ class _LiquidNavState extends State<LiquidNav> with SingleTickerProviderStateMix
   late int _from;
   late int _to;
 
-  // nomor menu -> nomor slot (slot tengah dipakai tombol +)
-  int _slotOf(int i) => i < widget.items.length ~/ 2 ? i : i + 1;
-
+  // nomor menu = nomor slot
+  int _slotOf(int i) => i;
+  
   @override
   void initState() {
     super.initState();
@@ -93,8 +91,7 @@ class _LiquidNavState extends State<LiquidNav> with SingleTickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     final c = GColors.of(context);
-    final mid = widget.items.length ~/ 2;
-    final slots = widget.items.length + 1;
+    final slots = widget.items.length;
 
     return SizedBox(
       height: _navH + _lift,
@@ -172,55 +169,15 @@ class _LiquidNavState extends State<LiquidNav> with SingleTickerProviderStateMix
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: Row(children: [
-                    for (var i = 0; i < widget.items.length; i++) ...[
-                      if (i == mid) const Expanded(child: SizedBox()),
+                    for (var i = 0; i < widget.items.length; i++)
                       Expanded(child: _item(i, c)),
-                    ],
                   ]),
                 ),
               ),
             ]),
           ),
-          // tombol + menonjol ke atas (gaya TikTok)
-          Positioned(
-            top: _lift - 9,
-            left: 0,
-            right: 0,
-            child: Center(child: _AddButton(onTap: widget.onAdd)),
-          ),
         ]);
       }),
-    );
-  }
-}
-
-class _AddButton extends StatelessWidget {
-  final VoidCallback onTap;
-  const _AddButton({required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = GColors.of(context);
-    return _Press(
-      onTap: onTap,
-      builder: (down) => AnimatedScale(
-        scale: down ? .9 : 1,
-        duration: const Duration(milliseconds: 150),
-        child: Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [c.ac, Color.lerp(c.ac, const Color(0xFFFF5FA2), .45)!],
-            ),
-            boxShadow: [BoxShadow(color: c.ac.withValues(alpha: .55), blurRadius: 22, offset: const Offset(0, 8))],
-          ),
-          child: Icon(Icons.add_rounded, size: 28, color: c.bg),
-        ),
-      ),
     );
   }
 }
