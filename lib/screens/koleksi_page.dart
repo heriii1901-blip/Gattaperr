@@ -4,9 +4,11 @@ import '../data/models.dart';
 import '../state/app_store.dart';
 import '../theme.dart';
 import '../widgets/media_grid.dart';
+import '../widgets/select_bar.dart';
 import 'anime_detail_page.dart';
 
-/// Menu Koleksi: anime & manga favorit. Ada cari, urutkan, dan titik tiga (perbarui) kayak Tachiyomi.
+/// Menu Koleksi: anime & manga favorit. Ada cari (judul atau genre), urutkan, dan titik tiga.
+/// Tahan lama sebuah judul = mode seleksi (gaya Tachiyomi), lalu bisa dihapus.
 /// Klik anime -> halaman detail. Tarik ke bawah (atau titik tiga > Perbarui) buat cek episode baru.
 class KoleksiPage extends StatefulWidget {
   final AppStore store;
@@ -26,14 +28,40 @@ class _KoleksiPageState extends State<KoleksiPage> {
   };
 
   final _field = TextEditingController();
+  final Set<int> _sel = {}; // id judul yang lagi dipilih
   bool _searching = false;
   String _q = '';
   String _sort = 'baru';
+  int _seenGenre = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _seenGenre = widget.store.genreSeq;
+    widget.store.addListener(_onStore);
+  }
 
   @override
   void dispose() {
+    widget.store.removeListener(_onStore);
     _field.dispose();
     super.dispose();
+  }
+
+  // genre diklik dari halaman detail -> masuk ke kolom cari
+  void _onStore() {
+    final s = widget.store;
+    if (s.genreSeq == _seenGenre || !mounted) return;
+    _seenGenre = s.genreSeq;
+    setState(() {
+      _searching = true;
+      _q = s.genreQuery;
+      _sel.clear();
+    });
+    _field.value = TextEditingValue(
+      text: s.genreQuery,
+      selection: TextSelection.collapsed(offset: s.genreQuery.length),
+    );
   }
 
   void _toggleSearch() {
@@ -44,6 +72,22 @@ class _KoleksiPageState extends State<KoleksiPage> {
         _field.clear();
       }
     });
+  }
+
+  void _toggleSel(CollectionItem d) {
+    setState(() {
+      if (!_sel.add(d.id)) _sel.remove(d.id);
+    });
+  }
+
+  Future<void> _deleteSel() async {
+    final ok = await confirmDelete(
+      context,
+      'Hapus ${_sel.length} judul dari $kNameKoleksi?',
+    );
+    if (!ok || !mounted) return;
+    widget.store.removeItems({..._sel});
+    setState(_sel.clear);
   }
 
   Future<void> _refresh() async {
@@ -63,7 +107,13 @@ class _KoleksiPageState extends State<KoleksiPage> {
   List<CollectionItem> _listFor(String key) {
     final q = _q.trim().toLowerCase();
     final l = widget.store.items
-        .where((d) => d.t == key && (q.isEmpty || d.n.toLowerCase().contains(q)))
+        .where(
+          (d) =>
+              d.t == key &&
+              (q.isEmpty ||
+                  d.n.toLowerCase().contains(q) ||
+                  d.genres.any((x) => x.toLowerCase().contains(q))),
+        )
         .toList();
     switch (_sort) {
       case 'lama':
@@ -80,6 +130,19 @@ class _KoleksiPageState extends State<KoleksiPage> {
 
   Widget _header(BuildContext context) {
     final g = GColors.of(context);
+    if (_sel.isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: SelectBar(
+          count: _sel.length,
+          onClose: () => setState(_sel.clear),
+          onAll: () => setState(
+            () => _sel.addAll(_listFor(widget.store.cat).map((d) => d.id)),
+          ),
+          onDelete: _deleteSel,
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 4, 8, 10),
       child: SizedBox(
@@ -93,7 +156,7 @@ class _KoleksiPageState extends State<KoleksiPage> {
                       autofocus: true,
                       textInputAction: TextInputAction.search,
                       decoration: InputDecoration(
-                        hintText: 'Cari di $kNameKoleksi...',
+                        hintText: 'Cari judul atau genre...',
                         hintStyle: TextStyle(color: g.mu),
                         border: InputBorder.none,
                       ),
@@ -157,11 +220,10 @@ class _KoleksiPageState extends State<KoleksiPage> {
         );
       }
       final g = GColors.of(context);
+      final idx = _tabs.keys.toList().indexOf(store.cat);
       return DefaultTabController(
         length: _tabs.length,
-        initialIndex: _tabs.keys.toList().indexOf(store.cat) < 0
-            ? 0
-            : _tabs.keys.toList().indexOf(store.cat),
+        initialIndex: idx < 0 ? 0 : idx,
         child: Column(
           children: [
             _header(context),
@@ -170,7 +232,10 @@ class _KoleksiPageState extends State<KoleksiPage> {
               isScrollable: true,
               tabAlignment: TabAlignment.start,
               tabs: [for (final label in _tabs.values) Tab(text: label)],
-              onTap: (i) => store.setCat(_tabs.keys.elementAt(i)),
+              onTap: (i) {
+                setState(_sel.clear);
+                store.setCat(_tabs.keys.elementAt(i));
+              },
             ),
             Expanded(
               child: TabBarView(
@@ -180,18 +245,12 @@ class _KoleksiPageState extends State<KoleksiPage> {
                     Builder(
                       builder: (_) {
                         final list = _listFor(key);
-                        if (key != 'anime') {
+                        if (list.isEmpty) {
                           return Center(
                             child: Text(
-                              'Belum ada isinya.',
-                              style: TextStyle(color: g.mu),
-                            ),
-                          );
-                        }
-                        if (list.isEmpty && _q.trim().isNotEmpty) {
-                          return Center(
-                            child: Text(
-                              'Nggak ketemu.',
+                              _q.trim().isNotEmpty
+                                  ? 'Nggak ketemu.'
+                                  : 'Belum ada isinya.',
                               style: TextStyle(color: g.mu),
                             ),
                           );
@@ -202,6 +261,8 @@ class _KoleksiPageState extends State<KoleksiPage> {
                             type: key,
                             list: list,
                             onOpen: store.setView,
+                            selected: _sel,
+                            onSelect: _toggleSel,
                           ),
                         );
                       },
