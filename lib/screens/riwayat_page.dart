@@ -1,4 +1,4 @@
-import '../widgets/manga_history.dart';
+import 'package:flutter/material.dart';
 import '../widgets/select_bar.dart';
 
 import '../state/app_store.dart';
