@@ -18,6 +18,8 @@ class AppStore extends ChangeNotifier {
   static const _kUpdates = 'gattaper:updates';
   static const _kSeen = 'gattaper:updates_seen';
   static const _kLastCheck = 'gattaper:last_check';
+  static const _kGridKoleksi = 'gattaper:grid_koleksi';
+  static const _kGridCari = 'gattaper:grid_cari';
 
   final SharedPreferences _sp;
 
@@ -28,6 +30,8 @@ class AppStore extends ChangeNotifier {
   String genreQuery = ''; // genre yang diklik dari halaman detail
   int genreSeq = 0; // naik tiap ada klik genre baru
   ThemeMode themeMode = ThemeMode.system;
+  int gridKoleksi = 0; // kolom per baris di Koleksi: 0 = otomatis, atau 2/3/4
+  int gridCari = 0; // kolom per baris di Cari
   String cat = 'anime'; // tab aktif di Koleksi
   int? viewAid; // anime yang lagi dibuka detailnya dari Koleksi
   int? cariAid; // anime yang lagi dibuka detailnya dari Cari
@@ -61,6 +65,8 @@ class AppStore extends ChangeNotifier {
       }
     }
     s.updatesSeen = sp.getInt(_kSeen) ?? 0;
+    s.gridKoleksi = sp.getInt(_kGridKoleksi) ?? 0;
+    s.gridCari = sp.getInt(_kGridCari) ?? 0;
     switch (sp.getString(_kTheme)) {
       case 'light':
         s.themeMode = ThemeMode.light;
@@ -70,6 +76,18 @@ class AppStore extends ChangeNotifier {
         s.themeMode = ThemeMode.system;
     }
     return s;
+  }
+
+  /// Jumlah kolom grid per baris. page: 'koleksi' atau 'cari'; n: 2, 3, atau 4.
+  void setGridCols(String page, int n) {
+    if (page == 'koleksi') {
+      gridKoleksi = n;
+      _sp.setInt(_kGridKoleksi, n);
+    } else {
+      gridCari = n;
+      _sp.setInt(_kGridCari, n);
+    }
+    notifyListeners();
   }
 
   void _persist() {
