@@ -1,20 +1,22 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../data/models.dart';
 import '../state/app_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// Menu Profil: avatar, jumlah per kategori, dan pengaturan.
+/// Menu Profil: foto + nama (bisa diedit), tema, backup & restore.
 class ProfilPage extends StatelessWidget {
   final AppStore store;
   const ProfilPage({super.key, required this.store});
 
-  void _soon(BuildContext context) => ScaffoldMessenger.of(context)
-      .showSnackBar(
-        const SnackBar(
-          content: Text('Belum tersedia, diisi di tahap berikutnya'),
-        ),
+  void _soon(BuildContext context) =>
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Belum tersedia, diisi di tahap berikutnya')),
       );
 
   @override
@@ -26,19 +28,15 @@ class ProfilPage extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 10, 20, kNavSpace),
         children: [
           Center(
-            child: Container(
-              width: 84,
-              height: 84,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: coverGradient('Heri'),
-              ),
+            child: GestureDetector(
+              onTap: () => _editProfile(context),
+              child: _Avatar(pic: store.profilePic, size: 96),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           Center(
             child: Text(
-              'Heri',
+              store.profileName,
               style: TextStyle(
                 color: g.tx,
                 fontSize: 22,
@@ -46,47 +44,15 @@ class ProfilPage extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 4),
           Center(
-            child: Text(
-              'Kolektor anime, video, dan foto',
-              style: TextStyle(color: g.mu, fontSize: 14),
+            child: TextButton.icon(
+              onPressed: () => _editProfile(context),
+              icon: const Icon(Icons.edit_rounded, size: 18),
+              label: const Text('Edit profil'),
             ),
           ),
-          const SizedBox(height: 18),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final k in kCats)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: g.ac2,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(k.icon, size: 16, color: g.ac),
-                      const SizedBox(width: 6),
-                      Text(
-                        '${store.items.where((d) => d.t == k.key).length} ${k.label}',
-                        style: TextStyle(
-                          color: g.ac,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
           _Menu('Pengaturan', onTap: () => _soon(context)),
           _Menu(
             'Tema (terang/gelap)',
@@ -94,12 +60,256 @@ class ProfilPage extends StatelessWidget {
               Theme.of(context).brightness == Brightness.dark,
             ),
           ),
-          _Menu('Backup & Restore', onTap: () => _soon(context)),
+          _Menu('Backup & Restore', onTap: () => _backupSheet(context)),
           _Menu('Tentang', onTap: () => _soon(context)),
         ],
       );
     },
   );
+
+  // ---------- edit profil ----------
+  Future<void> _editProfile(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _EditSheet(store: store),
+    );
+  }
+
+  // ---------- backup & restore ----------
+  Future<void> _backupSheet(BuildContext context) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Backup & Restore',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Isi backup: nama, foto profil, Koleksi, progres tonton dan baca, serta pengaturan.',
+                style: TextStyle(color: GColors.of(context).mu, fontSize: 13),
+              ),
+              const SizedBox(height: 14),
+              _Menu(
+                'Buat backup',
+                onTap: () {
+                  Navigator.pop(sheet);
+                  _doBackup(context);
+                },
+              ),
+              _Menu(
+                'Pulihkan dari backup',
+                onTap: () {
+                  Navigator.pop(sheet);
+                  _doRestore(context);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _doBackup(BuildContext context) async {
+    final msg = ScaffoldMessenger.of(context);
+    try {
+      final t = DateTime.now();
+      String two(int x) => x.toString().padLeft(2, '0');
+      final name =
+          'gattaper_backup_${t.year}-${two(t.month)}-${two(t.day)}_${two(t.hour)}${two(t.minute)}.json';
+      final bytes = Uint8List.fromList(
+        utf8.encode(jsonEncode(store.exportBackup())),
+      );
+      // dialog simpan bawaan Android: pilih sendiri foldernya di penyimpanan internal
+      final out = await FilePicker.saveFile(
+        dialogTitle: 'Simpan backup Gattaper',
+        fileName: name,
+        bytes: bytes,
+      );
+      if (out == null) return; // dibatalkan
+      msg.showSnackBar(const SnackBar(content: Text('Backup disimpan')));
+    } catch (e) {
+      msg.showSnackBar(SnackBar(content: Text('Backup gagal: $e')));
+    }
+  }
+
+  Future<void> _doRestore(BuildContext context) async {
+    final msg = ScaffoldMessenger.of(context);
+    try {
+      final f = await FilePicker.pickFile();
+      if (f == null) return; // dibatalkan
+      final j = jsonDecode(utf8.decode(await f.readAsBytes()));
+      if (j is! Map<String, dynamic> || j['app'] != 'gattaper') {
+        msg.showSnackBar(
+          const SnackBar(content: Text('Itu bukan file backup Gattaper')),
+        );
+        return;
+      }
+      if (!context.mounted) return;
+      final n = (j['koleksi'] as List?)?.length ?? 0;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Pulihkan backup?'),
+          content: Text(
+            'Koleksi ($n judul), riwayat, nama, dan foto profil sekarang akan diganti dengan isi backup.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Pulihkan'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      await store.importBackup(j);
+      msg.showSnackBar(
+        const SnackBar(content: Text('Backup berhasil dipulihkan')),
+      );
+    } catch (e) {
+      msg.showSnackBar(SnackBar(content: Text('Restore gagal: $e')));
+    }
+  }
+}
+
+/// Foto profil bulat; kalau belum ada foto, ikon orang netral.
+class _Avatar extends StatelessWidget {
+  final Uint8List? pic;
+  final double size;
+  const _Avatar({required this.pic, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GColors.of(context);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: g.sf2,
+        border: Border.all(color: g.ln),
+        image: pic == null
+            ? null
+            : DecorationImage(image: MemoryImage(pic!), fit: BoxFit.cover),
+      ),
+      child: pic == null
+          ? Icon(Icons.person_rounded, size: size * .55, color: g.mu)
+          : null,
+    );
+  }
+}
+
+/// Lembar edit: ganti foto (dikecilkan otomatis), hapus foto, ganti nama.
+class _EditSheet extends StatefulWidget {
+  final AppStore store;
+  const _EditSheet({required this.store});
+
+  @override
+  State<_EditSheet> createState() => _EditSheetState();
+}
+
+class _EditSheetState extends State<_EditSheet> {
+  late final _name = TextEditingController(text: widget.store.profileName);
+  late Uint8List? _pic = widget.store.profilePic;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickPhoto() async {
+    final msg = ScaffoldMessenger.of(context);
+    try {
+      final f = await FilePicker.pickFile(type: FileType.image);
+      if (f == null) return;
+      final raw = await f.readAsBytes();
+      final codec = await ui.instantiateImageCodec(raw, targetWidth: 320);
+      final frame = await codec.getNextFrame();
+      final png = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+      if (png == null || !mounted) return;
+      setState(() => _pic = png.buffer.asUint8List());
+    } catch (e) {
+      msg.showSnackBar(SnackBar(content: Text('Gagal memuat foto: $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GColors.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GestureDetector(
+                onTap: _pickPhoto,
+                child: _Avatar(pic: _pic, size: 96),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  TextButton(onPressed: _pickPhoto, child: const Text('Ganti foto')),
+                  if (_pic != null)
+                    TextButton(
+                      onPressed: () => setState(() => _pic = null),
+                      child: const Text('Hapus foto'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _name,
+                maxLength: 24,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: 'Nama',
+                  filled: true,
+                  fillColor: g.sf,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide(color: g.ln),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton(
+                  onPressed: () {
+                    widget.store.setProfile(_name.text, _pic);
+                    Navigator.pop(context);
+                  },
+                  child: const Text('Simpan'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _Menu extends StatelessWidget {
