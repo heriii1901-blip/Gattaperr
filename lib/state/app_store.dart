@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,8 @@ import '../data/manga_models.dart';
 import '../data/media_models.dart';
 import '../data/models.dart';
 import '../services/sources/anilist.dart';
+import 'read_store.dart';
+import 'watch_store.dart';
 
 /// Data utama app: isi Koleksi/Riwayat, tema, dan state kecil yang dipakai bareng antar halaman.
 /// Tersimpan di perangkat (shared_preferences), jadi nggak hilang pas app ditutup.
@@ -20,7 +23,10 @@ class AppStore extends ChangeNotifier {
   static const _kSeen = 'gattaper:updates_seen';
   static const _kLastCheck = 'gattaper:last_check';
   static const _kGridKoleksi = 'gattaper:grid_koleksi';
-  static const _kGridCari = 'gattaper:grid_cari';
+   static const _kGridCari = 'gattaper:grid_cari';
+  static const _kName = 'gattaper:profile_name';
+  static const _kPhoto = 'gattaper:profile_photo';
+  static const kDefaultName = 'Pengguna';
 
   final SharedPreferences _sp;
 
@@ -33,6 +39,8 @@ class AppStore extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.system;
   int gridKoleksi = 0; // kolom per baris di Koleksi: 0 = otomatis, atau 2/3/4
   int gridCari = 0; // kolom per baris di Cari
+  String profileName = kDefaultName;
+  Uint8List? profilePic; // foto profil (PNG kecil), null = foto bawaan
   String cat = 'anime'; // tab aktif di Koleksi
   int? viewAid; // anime yang lagi dibuka detailnya dari Koleksi
   int? cariAid; // anime yang lagi dibuka detailnya dari Cari
@@ -70,6 +78,16 @@ class AppStore extends ChangeNotifier {
     s.updatesSeen = sp.getInt(_kSeen) ?? 0;
     s.gridKoleksi = sp.getInt(_kGridKoleksi) ?? 0;
     s.gridCari = sp.getInt(_kGridCari) ?? 0;
+    final nm = sp.getString(_kName)?.trim() ?? '';
+    s.profileName = nm.isEmpty ? kDefaultName : nm;
+    final ph = sp.getString(_kPhoto);
+    if (ph != null && ph.isNotEmpty) {
+      try {
+        s.profilePic = base64Decode(ph);
+      } catch (_) {
+        // foto rusak -> pakai foto bawaan
+      }
+    }
     switch (sp.getString(_kTheme)) {
       case 'light':
         s.themeMode = ThemeMode.light;
@@ -306,5 +324,77 @@ class AppStore extends ChangeNotifier {
     themeMode = darkNow ? ThemeMode.light : ThemeMode.dark;
     _sp.setString(_kTheme, darkNow ? 'light' : 'dark');
     notifyListeners();
+  }
+
+  /// Simpan nama dan foto profil. pic = null berarti foto dihapus.
+  void setProfile(String name, Uint8List? pic) {
+    final n = name.trim();
+    profileName = n.isEmpty ? kDefaultName : n;
+    profilePic = pic;
+    _sp.setString(_kName, profileName);
+    if (pic == null) {
+      _sp.remove(_kPhoto);
+    } else {
+      _sp.setString(_kPhoto, base64Encode(pic));
+    }
+    notifyListeners();
+  }
+
+  String get _themeKey => switch (themeMode) {
+    ThemeMode.light => 'light',
+    ThemeMode.dark => 'dark',
+    _ => 'system',
+  };
+
+  /// Isi file backup: profil, koleksi, progres tonton/baca, dan pengaturan.
+  Map<String, dynamic> exportBackup() => {
+    'app': 'gattaper',
+    'version': 1,
+    'createdAt': DateTime.now().millisecondsSinceEpoch,
+    'profil': {
+      'nama': profileName,
+      'foto': profilePic == null ? null : base64Encode(profilePic!),
+    },
+    'koleksi': items.map((e) => e.toJson()).toList(),
+    'tonton': WatchStore.instance.toBackup(),
+    'baca': ReadStore.instance.toBackup(),
+    'pengaturan': {
+      'tema': _themeKey,
+      'gridKoleksi': gridKoleksi,
+      'gridCari': gridCari,
+    },
+  };
+
+  /// Pulihkan dari isi file backup. Data sekarang diganti.
+  Future<void> importBackup(Map<String, dynamic> j) async {
+    if (j['app'] != 'gattaper') {
+      throw const FormatException('Bukan file backup Gattaper');
+    }
+    // baca semuanya dulu; kalau ada yang rusak, data sekarang belum tersentuh
+    final p = Map<String, dynamic>.from((j['profil'] as Map?) ?? const {});
+    final ph = p['foto'];
+    final pic = (ph is String && ph.isNotEmpty) ? base64Decode(ph) : null;
+    final list = ((j['koleksi'] as List?) ?? const [])
+        .map(
+          (e) => CollectionItem.fromJson(Map<String, dynamic>.from(e as Map)),
+        )
+        .toList();
+    final set = Map<String, dynamic>.from((j['pengaturan'] as Map?) ?? const {});
+
+    items = list;
+    gridKoleksi = (set['gridKoleksi'] as num?)?.toInt() ?? 0;
+    gridCari = (set['gridCari'] as num?)?.toInt() ?? 0;
+    themeMode = switch ('${set['tema']}') {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+    _sp.setInt(_kGridKoleksi, gridKoleksi);
+    _sp.setInt(_kGridCari, gridCari);
+    _sp.setString(_kTheme, _themeKey);
+    await WatchStore.instance.restoreBackup(j['tonton']);
+    await ReadStore.instance.restoreBackup(j['baca']);
+    setProfile('${p['nama'] ?? ''}', pic);
+    _persist(); // simpan koleksi + kabari layar
   }
 }
