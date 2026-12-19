@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../widgets/media_grid.dart';
 import '../widgets/select_bar.dart';
 import 'anime_detail_page.dart';
+import 'manga_detail_page.dart';
 
 /// Menu Koleksi: anime & manga favorit. Ada cari (judul atau genre), urutkan, dan titik tiga.
 /// Tahan lama sebuah judul = mode seleksi (gaya Tachiyomi), lalu bisa dihapus.
@@ -228,6 +229,14 @@ class _KoleksiPageState extends State<KoleksiPage> {
           onBack: () => store.setView(null),
         );
       }
+      final vm = store.viewManga;
+      if (vm != null) {
+        return MangaDetailPage(
+          mid: vm,
+          store: store,
+          onBack: () => store.setViewManga(null),
+        );
+      }
       final g = GColors.of(context);
       final idx = _tabs.keys.toList().indexOf(store.cat);
       return DefaultTabController(
@@ -270,6 +279,7 @@ class _KoleksiPageState extends State<KoleksiPage> {
                             type: key,
                             list: list,
                             onOpen: store.setView,
+                            onOpenManga: store.setViewManga,
                             selected: _sel,
                             onSelect: _toggleSel,
                             cols: store.gridKoleksi,
