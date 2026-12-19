@@ -8,23 +8,33 @@ class OtakuStream {
   final String title;
   final String streamUrl;
   final Map<String, dynamic> download;
-  const OtakuStream(this.title, this.streamUrl, this.download);
+
+  /// Alamat situs asal, dikirim sebagai Referer supaya host video tidak kasih 403
+  final String referer;
+  const OtakuStream(
+    this.title,
+    this.streamUrl,
+    this.download, [
+    this.referer = '',
+  ]);
 }
 
 /// Satu situs sumber tonton. Urutan di [_sites] = urutan dicoba.
 class _Site {
   final String name;
+  final String base;
   final Future<List<dynamic>> Function(String q) search;
   final Future<List<Map<String, String>>> Function(String id) episodes;
   final Future<Map<String, dynamic>> Function(String epId) episode;
-  const _Site(this.name, this.search, this.episodes, this.episode);
+  const _Site(this.name, this.base, this.search, this.episodes, this.episode);
 }
 
 /// Nambah situs cadangan = bikin scraper-nya, lalu tambah satu baris di sini.
 final List<_Site> _sites = [
-  _Site('Otakudesu', otakuSearch, otakuEpisodes, otakuEpisode),
-  _Site('Animasu', animasuSearch, animasuEpisodes, animasuEpisode),
-  _Site('Anime-Indo', animeIndoSearch, animeIndoEpisodes, animeIndoEpisode),
+  _Site('Otakudesu', kOtakudesuBase, otakuSearch, otakuEpisodes, otakuEpisode),
+  _Site('Animasu', kAnimasuBase, animasuSearch, animasuEpisodes, animasuEpisode),
+  _Site('Anime-Indo', kAnimeIndoBase, animeIndoSearch, animeIndoEpisodes,
+      animeIndoEpisode),
 ];
 
 const _noise = {'episode', 'subtitle', 'indonesia', 'sub', 'indo', 'batch'};
@@ -112,6 +122,7 @@ Future<OtakuStream> _streamFrom(
     '${ep['title']}',
     link,
     Map<String, dynamic>.from((ep['download'] as Map?) ?? {}),
+    site.base,
   );
 }
 
