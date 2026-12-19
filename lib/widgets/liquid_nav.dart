@@ -28,10 +28,10 @@ class LiquidNav extends StatefulWidget {
 }
 
 class _LiquidNavState extends State<LiquidNav> with SingleTickerProviderStateMixin {
-  static const _navH = 64.0;
+  static const _navH = 80.0;
   static const _lift = 0.0;
-  static const _pillW = 62.0;
-  static const _pillH = 48.0;
+  static const _pillW = 64.0;
+  static const _pillH = 60.0;
 
   late final AnimationController _ctl;
   late int _from;
@@ -82,14 +82,14 @@ class _LiquidNavState extends State<LiquidNav> with SingleTickerProviderStateMix
               child: Stack(
                 clipBehavior: Clip.none,
                 children: [
-                  Icon(it.icon, size: 22, color: color),
+                  Icon(it.icon, size: 28, color: color),
                   if (it.badge > 0)
                     Positioned(right: -9, top: -6, child: _Badge(it.badge)),
                 ],
               ),
             ),
             const SizedBox(height: 3),
-            Text(it.label, style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: color)),
+            Text(it.label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
           ],
         ),
       ),
