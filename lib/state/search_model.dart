@@ -4,6 +4,7 @@ import '../data/media_models.dart';
 import '../data/models.dart';
 import '../services/sources/anilist.dart';
 import '../services/sources/index.dart';
+import '../services/sources/mangadex.dart' show mdFind;
 
 enum SearchStatus { idle, loading, done, error }
 
@@ -14,7 +15,8 @@ class CatState {
   const CatState(this.status, [this.items = const [], this.failed = const []]);
 }
 
-/// Cari di semua kategori (anime, video, foto) sekaligus tiap kata kunci berubah.
+/// Cari di semua kategori (anime, manga, video, foto) sekaligus tiap kata kunci berubah.
+/// genres / sorts dipegang per kategori (anime dan manga punya filter sendiri).
 class SearchModel extends ChangeNotifier {
   Map<String, CatState> res = _fresh(SearchStatus.idle);
   int _run = 0;
@@ -28,42 +30,54 @@ class SearchModel extends ChangeNotifier {
     if (!_dead) notifyListeners();
   }
 
-  void run(String q, {List<String> genres = const [], String sort = 'match'}) {
+  void run(
+    String q, {
+    Map<String, List<String>> genres = const {},
+    Map<String, String> sorts = const {},
+  }) {
     final id = ++_run; // hasil dari pencarian lama diabaikan
-    final special = genres.isNotEmpty || sort != 'match';
-    if (q.isEmpty && !special) {
+    bool special(String k) =>
+        (genres[k] ?? const <String>[]).isNotEmpty ||
+        (sorts[k] ?? 'match') != 'match';
+
+    if (q.isEmpty && !kCats.any((c) => special(c.key))) {
       res = _fresh(SearchStatus.idle);
       _notify();
       return;
     }
-    // tanpa kata kunci, cuma tab anime yang jalan (lewat filter/urutan)
+    // tanpa kata kunci, cuma tab yang punya filter/urutan yang jalan
     res = {
       for (final c in kCats)
         c.key: CatState(
-          (q.isEmpty && c.key != 'anime')
+          (q.isEmpty && !special(c.key))
               ? SearchStatus.idle
               : SearchStatus.loading,
         ),
     };
     _notify();
     for (final c in kCats) {
-      if (q.isEmpty && c.key != 'anime') continue;
-      final Future<SearchResult> f = (c.key == 'anime' && special)
-          ? anilistFind(q, genres: genres, sort: sort)
+      final k = c.key;
+      if (q.isEmpty && !special(k)) continue;
+      final g = genres[k] ?? const <String>[];
+      final s = sorts[k] ?? 'match';
+      final Future<SearchResult> f = (k == 'anime' && special(k))
+          ? anilistFind(q, genres: g, sort: s)
                 .then((l) => SearchResult(l, const []))
-          : searchCategory(c.key, q);
+          : (k == 'manga' && special(k))
+          ? mdFind(q, tags: g, sort: s).then((l) => SearchResult(l, const []))
+          : searchCategory(k, q);
       f
           .then((r) {
             if (id != _run) return;
             res = {
               ...res,
-              c.key: CatState(SearchStatus.done, r.items, r.failed),
+              k: CatState(SearchStatus.done, r.items, r.failed),
             };
             _notify();
           })
           .catchError((Object _) {
             if (id != _run) return;
-            res = {...res, c.key: const CatState(SearchStatus.error)};
+            res = {...res, k: const CatState(SearchStatus.error)};
             _notify();
           });
     }
