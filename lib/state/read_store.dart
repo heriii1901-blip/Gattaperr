@@ -54,18 +54,37 @@ class ReadStore extends ChangeNotifier {
   Future<void> _load() async {
     _sp = await SharedPreferences.getInstance();
     try {
-      final raw = _sp!.getString(_key) ?? '{}';
-      (jsonDecode(raw) as Map<String, dynamic>).forEach((k, v) {
-        _data[k] = MangaRead.fromJson(k, Map<String, dynamic>.from(v as Map));
-      });
+      _fill(jsonDecode(_sp!.getString(_key) ?? '{}') as Map<String, dynamic>);
     } catch (_) {
       // data rusak -> mulai kosong
     }
     notifyListeners();
   }
 
-  MangaRead? of(String mid) => _data[mid];
+  void _fill(Map<String, dynamic> m) {
+    m.forEach((k, v) {
+      _data[k] = MangaRead.fromJson(k, Map<String, dynamic>.from(v as Map));
+    });
+  }
 
+  /// Isi backup: semua progres baca manga.
+  Map<String, dynamic> toBackup() =>
+      jsonDecode(jsonEncode(_data)) as Map<String, dynamic>;
+
+  Future<void> restoreBackup(Object? m) async {
+    _sp ??= await SharedPreferences.getInstance();
+    _data.clear();
+    if (m is Map) {
+      try {
+        _fill(Map<String, dynamic>.from(m));
+      } catch (_) {
+        // sebagian data rusak -> dilewati
+      }
+    }
+    _persist();
+  }
+
+  MangaRead? of(String mid) => _data[mid];
   MangaRead _of(String mid) => _data.putIfAbsent(mid, () => MangaRead(mid));
 
   bool isRead(String mid, String chapterId) =>
