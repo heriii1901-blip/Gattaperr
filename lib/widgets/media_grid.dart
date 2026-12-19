@@ -12,14 +12,14 @@ SliverGridDelegate animeGridDelegate(int cols) => cols > 0
     ? SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: cols,
         childAspectRatio: 2 / 3,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 6,
       )
     : const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 150,
         childAspectRatio: 2 / 3,
-        mainAxisSpacing: 10,
-        crossAxisSpacing: 10,
+        mainAxisSpacing: 6,
+        crossAxisSpacing: 6,
       );
 
 /// Isi menu titik tiga: judul + pilihan 2/3/4 kolom. Nilai yang dikirim: 'cols:3', dst.
@@ -61,7 +61,7 @@ class MediaGrid extends StatelessWidget {
         child: Text('Belum ada isinya.', style: TextStyle(color: g.mu)),
       );
     }
-    const pad = EdgeInsets.fromLTRB(20, 4, 20, kNavSpace);
+    const pad = EdgeInsets.fromLTRB(14, 4, 14, kNavSpace);
 
     if (type == 'anime' || type == 'manga') {
       return GridView.builder(
