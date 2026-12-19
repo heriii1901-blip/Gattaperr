@@ -64,6 +64,8 @@ class _HomeShellState extends State<HomeShell> {
     if (i != _page) widget.store.setCat('anime');
     widget.store.setView(null);
     widget.store.setCariView(null);
+    widget.store.setViewManga(null);
+    widget.store.setCariManga(null);
     setState(() => _page = i);
   }
 
