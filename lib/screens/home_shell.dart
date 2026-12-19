@@ -117,9 +117,9 @@ class _HomeShellState extends State<HomeShell> {
               ),
             ),
             Positioned(
-              left: 14,
-              right: 14,
-              bottom: 14 + bottomInset,
+              left: 8,
+              right: 8,
+              bottom: 10 + bottomInset,
               child: LiquidNav(
                 items: navItems,
                 index: _page,
