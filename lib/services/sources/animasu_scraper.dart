@@ -1,11 +1,21 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 /// Alamat Animasu. Kalau domainnya ganti, cukup ubah di sini (pakai "/" di akhir).
 const String kAnimasuBase = 'https://v1.animasu.top/';
+
+// Animasu mengirim rantai sertifikat yang tidak lengkap, jadi Windows menolaknya
+// (CERTIFICATE_VERIFY_FAILED). Pelonggaran ini hanya berlaku untuk host animasu.top.
+final http.Client _client = IOClient(
+  HttpClient()
+    ..badCertificateCallback =
+        (cert, host, port) => host.endsWith('animasu.top'),
+);
 
 const _headers = <String, String>{
   'User-Agent':
@@ -17,7 +27,7 @@ const _headers = <String, String>{
 };
 
 Future<Document> _fetch(String url) async {
-  final res = await http
+  final res = await _client
       .get(Uri.parse(url), headers: _headers)
       .timeout(const Duration(seconds: 15));
   if (res.statusCode < 200 || res.statusCode >= 300) {
