@@ -1,5 +1,7 @@
 import '../../data/media_models.dart';
 import 'anilist.dart';
+import 'anime_indo_scraper.dart';
+import 'animasu_scraper.dart';
 import 'otakudesu_scraper.dart';
 
 class OtakuStream {
@@ -8,6 +10,22 @@ class OtakuStream {
   final Map<String, dynamic> download;
   const OtakuStream(this.title, this.streamUrl, this.download);
 }
+
+/// Satu situs sumber tonton. Urutan di [_sites] = urutan dicoba.
+class _Site {
+  final String name;
+  final Future<List<dynamic>> Function(String q) search;
+  final Future<List<Map<String, String>>> Function(String id) episodes;
+  final Future<Map<String, dynamic>> Function(String epId) episode;
+  const _Site(this.name, this.search, this.episodes, this.episode);
+}
+
+/// Nambah situs cadangan = bikin scraper-nya, lalu tambah satu baris di sini.
+final List<_Site> _sites = [
+  _Site('Otakudesu', otakuSearch, otakuEpisodes, otakuEpisode),
+  _Site('Animasu', animasuSearch, animasuEpisodes, animasuEpisode),
+  _Site('Anime-Indo', animeIndoSearch, animeIndoEpisodes, animeIndoEpisode),
+];
 
 const _noise = {'episode', 'subtitle', 'indonesia', 'sub', 'indo', 'batch'};
 
@@ -28,9 +46,7 @@ double _score(String want, String got) {
   return w.intersection(g).length / w.union(g).length;
 }
 
-Future<List<dynamic>> _search(String q) => otakuSearch(q);
-
-Future<String> _findAnimeId(AnimeDetailData a) async {
+Future<String> _findAnimeId(AnimeDetailData a, _Site site) async {
   final titles = <String>[
     if (a.title.isNotEmpty) a.title,
     if (a.altTitle.isNotEmpty && a.altTitle != a.title) a.altTitle,
@@ -41,7 +57,7 @@ Future<String> _findAnimeId(AnimeDetailData a) async {
     final queries = <String>[t];
     if (t.contains(':')) queries.add(t.split(':').first.trim());
     for (final q in queries) {
-      final res = await _search(q);
+      final res = await site.search(q);
       for (final r in res) {
         final s = _score(t, '${r['title']}');
         if (s > best) {
@@ -54,32 +70,43 @@ Future<String> _findAnimeId(AnimeDetailData a) async {
     if (best >= 0.6) break;
   }
   if (bestId == null || best < 0.4) {
-    throw Exception('Anime ini belum ketemu di Otakudesu');
+    throw Exception('Anime ini belum ketemu di ${site.name}');
   }
   return bestId;
 }
 
-/// Cari anime di Otakudesu dari detail AniList, cocokin nomor episode, balikin link tonton.
-Future<OtakuStream> otakudesuStream(AnimeDetailData a, int epNo) async {
-  final id = await _findAnimeId(a);
-  final list = await otakuEpisodes(id);
+// Nomor episode dari judul ("Episode 12") atau dari id ("...-episode-12"),
+// atau judul yang isinya angka saja ("12").
+int? _epNo(Map<String, String> e) {
+  final m = RegExp(r'episode\s*(\d+)', caseSensitive: false)
+          .firstMatch(e['title'] ?? '') ??
+      RegExp(r'episode-(\d+)', caseSensitive: false).firstMatch(e['id'] ?? '');
+  if (m != null) return int.parse(m.group(1)!);
+  return int.tryParse((e['title'] ?? '').trim());
+}
+
+Future<OtakuStream> _streamFrom(
+  _Site site,
+  AnimeDetailData a,
+  int epNo,
+) async {
+  final id = await _findAnimeId(a, site);
+  final list = await site.episodes(id);
   if (list.isEmpty) {
-    throw Exception('Daftar episode kosong di Otakudesu');
+    throw Exception('Daftar episode kosong di ${site.name}');
   }
-  final re = RegExp(r'episode\s+(\d+)', caseSensitive: false);
   String? epId;
   for (final e in list) {
-    final m = re.firstMatch('${e['title']}');
-    if (m != null && int.parse(m.group(1)!) == epNo) {
-      epId = '${e['id']}';
+    if (_epNo(e) == epNo) {
+      epId = e['id'];
       break;
     }
   }
-  if (epId == null) throw Exception('Episode $epNo belum ada di Otakudesu');
-  final ep = await otakuEpisode(epId);
+  if (epId == null) throw Exception('Episode $epNo belum ada di ${site.name}');
+  final ep = await site.episode(epId);
   final link = ep['stream_link'];
   if (link is! String || link.isEmpty) {
-    throw Exception('Link tonton episode $epNo kosong');
+    throw Exception('Link tonton episode $epNo kosong di ${site.name}');
   }
   return OtakuStream(
     '${ep['title']}',
@@ -88,6 +115,23 @@ Future<OtakuStream> otakudesuStream(AnimeDetailData a, int epNo) async {
   );
 }
 
+String _msg(Object e) => e.toString().replaceFirst('Exception: ', '');
+
+/// Cari anime dari detail AniList, cocokin nomor episode, balikin link tonton.
+/// Coba Otakudesu dulu; kalau gagal pindah ke Animasu, lalu Anime-Indo.
+Future<OtakuStream> otakudesuStream(AnimeDetailData a, int epNo) async {
+  final errors = <String>[];
+  for (final site in _sites) {
+    try {
+      return await _streamFrom(site, a, epNo);
+    } catch (e) {
+      errors.add('${site.name}: ${_msg(e)}');
+    }
+  }
+  throw Exception(
+    'Episode $epNo tidak ketemu di semua sumber\n${errors.join('\n')}',
+  );
+}
 
 /// Satu anime di daftar "baru update" Otakudesu.
 class OtakuLatest {
