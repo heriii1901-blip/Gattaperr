@@ -53,6 +53,7 @@ class AnimeDetailData {
   final int? score;
   final NextEp? nextEp;
   final List<StreamLink> streams;
+  final List<String> synonyms;
 
   const AnimeDetailData({
     required this.aid,
@@ -71,6 +72,7 @@ class AnimeDetailData {
     this.score,
     this.nextEp,
     this.streams = const [],
+    this.synonyms = const [],
   });
 }
 
