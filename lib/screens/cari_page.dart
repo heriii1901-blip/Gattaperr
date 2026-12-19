@@ -13,6 +13,7 @@ import '../widgets/common.dart';
 import '../widgets/media_grid.dart' show animeGridDelegate, gridColsMenuItems;
 import '../widgets/search_results.dart';
 import 'anime_detail_page.dart';
+import 'manga_detail_page.dart';
 
 const _debounce = Duration(
   milliseconds: 600,
@@ -267,6 +268,14 @@ class _CariPageState extends State<CariPage> {
           onBack: () => widget.store.setCariView(null),
         );
       }
+      final openM = widget.store.cariManga;
+      if (openM != null) {
+        return MangaDetailPage(
+          mid: openM,
+          store: widget.store,
+          onBack: () => widget.store.setCariManga(null),
+        );
+      }
       return _body(context);
     },
   );
@@ -360,7 +369,7 @@ class _CariPageState extends State<CariPage> {
                       onChanged: _onChanged,
                       onSubmitted: _onSubmit,
                       decoration: InputDecoration(
-                        hintText: 'Cari anime, video, foto…',
+                        hintText: 'Cari anime, manga, video, foto…',
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: _ctl.text.isEmpty
                             ? null
@@ -458,7 +467,13 @@ class _CariPageState extends State<CariPage> {
                   : SearchResults(
                       type: _cat,
                       state: cur,
-                      onOpen: (it) => widget.store.setCariView(it.aid),
+                      onOpen: (it) {
+                        if (it.type == 'manga') {
+                          widget.store.setCariManga(it.id);
+                        } else {
+                          widget.store.setCariView(it.aid);
+                        }
+                      },
                       cols: widget.store.gridCari,
                     ),
             ),
