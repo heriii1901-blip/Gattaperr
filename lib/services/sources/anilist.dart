@@ -95,6 +95,7 @@ query ($id: Int) {
   Media(id: $id, type: ANIME) {
     id idMal
     title { romaji english native }
+    synonyms
     coverImage { extraLarge large }
     description(asHtml: false)
     genres format status episodes season seasonYear source averageScore
@@ -151,6 +152,8 @@ Future<AnimeDetailData> anilistDetail(int id) async {
     malId: (m['idMal'] as num?)?.toInt(),
     title: _pick(t['romaji'], t['english']),
     altTitle: alt,
+    synonyms:
+        ((m['synonyms'] as List?) ?? const []).map((e) => '$e').toList(),
     cover: _pick(m['coverImage']?['extraLarge'], m['coverImage']?['large']),
     description: _toText(m['description'] as String?),
     genres: ((m['genres'] as List?) ?? const []).map((e) => '$e').toList(),
