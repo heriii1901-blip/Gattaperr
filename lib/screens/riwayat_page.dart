@@ -26,7 +26,14 @@ class RiwayatPage extends StatefulWidget {
 
 class _RiwayatPageState extends State<RiwayatPage> {
   int _tab = 0;
+  final _pc = PageController(); // geser ke samping = ganti tab
   final Set<int> _sel = {}; // id anime yang lagi dipilih (mode seleksi)
+
+  @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
+  }
 
   void _open(int aid) => Navigator.of(context).push(
     MaterialPageRoute(
@@ -66,130 +73,144 @@ class _RiwayatPageState extends State<RiwayatPage> {
     return Material(
       color: Colors.transparent,
       child: Column(
-      children: [
-        Container(
-          height: 44,
-          margin: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            color: g.sf,
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Stack(
-            children: [
-              AnimatedAlign(
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeOutCubic,
-                alignment: _tab == 0
-                    ? Alignment.centerLeft
-                    : Alignment.centerRight,
-                child: FractionallySizedBox(
-                  widthFactor: .5,
-                  heightFactor: 1,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: g.ac2,
-                      borderRadius: BorderRadius.circular(18),
+        children: [
+          Container(
+            height: 44,
+            margin: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: g.sf,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Stack(
+              children: [
+                AnimatedAlign(
+                  duration: const Duration(milliseconds: 300),
+                  curve: Curves.easeOutCubic,
+                  alignment: _tab == 0
+                      ? Alignment.centerLeft
+                      : Alignment.centerRight,
+                  child: FractionallySizedBox(
+                    widthFactor: .5,
+                    heightFactor: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: g.ac2,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
                     ),
                   ),
                 ),
-              ),
-              Row(
-                children: [
-                  for (final (i, label) in ['Anime', 'Manga/Hwa/Hua'].indexed)
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => setState(() {
-                          _tab = i;
-                          _sel.clear();
-                        }),
-                        child: Center(
-                          child: Text(
-                            label,
-                            style: TextStyle(
-                              color: _tab == i ? g.ac : g.mu,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
+                Row(
+                  children: [
+                    for (final (i, label) in ['Anime', 'Manga/Hwa/Hua'].indexed)
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            setState(() {
+                              _tab = i;
+                              _sel.clear();
+                            });
+                            _pc.animateToPage(
+                              i,
+                              duration: const Duration(milliseconds: 300),
+                              curve: Curves.easeOutCubic,
+                            );
+                          },
+                          child: Center(
+                            child: Text(
+                              label,
+                              style: TextStyle(
+                                color: _tab == i ? g.ac : g.mu,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-        Expanded(
-          child: ListenableBuilder(
-            listenable: WatchStore.instance,
-            builder: (context, _) {
-              final list = WatchStore.instance.history;
-              if (_tab == 1) return MangaHistory(store: widget.store);
-              if (list.isEmpty) {
-                return Center(
-                  child: Text('Riwayat kosong.', style: TextStyle(color: g.mu)),
-                );
-              }
-              final listView = ListView.builder(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, kNavSpace),
-                itemCount: list.length,
-                itemBuilder: (_, i) {
-                  String day(int at) {
-                    final t = DateTime.fromMillisecondsSinceEpoch(at);
-                    return '${_two(t.day)} ${_bln[t.month - 1]} ${t.year}';
-                  }
-
-                  final w = list[i];
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (i == 0 || day(list[i - 1].at) != day(w.at))
-                        Container(
-                          margin: const EdgeInsets.symmetric(vertical: 10),
-                          padding: const EdgeInsets.only(left: 10),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              left: BorderSide(color: g.ac, width: 4),
-                            ),
-                          ),
-                          child: Text(
-                            day(w.at),
-                            style: TextStyle(
-                              color: g.tx,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      _row(w, g),
-                    ],
-                  );
-                },
-              );
-              return Column(
-                children: [
-                  if (_sel.isNotEmpty)
-                    SelectBar(
-                      count: _sel.length,
-                      onClose: () => setState(_sel.clear),
-                      onAll: () => setState(
-                        () => _sel.addAll(list.map((w) => w.aid)),
-                      ),
-                      onDelete: _deleteSel,
-                    )
-                  else
-                    const SizedBox.shrink(),
-                  Expanded(child: listView),
-                ],
-              );
-            },
+          Expanded(
+            child: PageView(
+              controller: _pc,
+              onPageChanged: (i) => setState(() {
+                _tab = i;
+                _sel.clear();
+              }),
+              children: [
+                _animeHistory(g),
+                MangaHistory(store: widget.store),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
       ),
     );
   }
+
+  Widget _animeHistory(GColors g) => ListenableBuilder(
+    listenable: WatchStore.instance,
+    builder: (context, _) {
+      final list = WatchStore.instance.history;
+      if (list.isEmpty) {
+        return Center(
+          child: Text('Riwayat kosong.', style: TextStyle(color: g.mu)),
+        );
+      }
+      final listView = ListView.builder(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, kNavSpace),
+        itemCount: list.length,
+        itemBuilder: (_, i) {
+          String day(int at) {
+            final t = DateTime.fromMillisecondsSinceEpoch(at);
+            return '${_two(t.day)} ${_bln[t.month - 1]} ${t.year}';
+          }
+
+          final w = list[i];
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (i == 0 || day(list[i - 1].at) != day(w.at))
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 10),
+                  padding: const EdgeInsets.only(left: 10),
+                  decoration: BoxDecoration(
+                    border: Border(left: BorderSide(color: g.ac, width: 4)),
+                  ),
+                  child: Text(
+                    day(w.at),
+                    style: TextStyle(
+                      color: g.tx,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              _row(w, g),
+            ],
+          );
+        },
+      );
+      return Column(
+        children: [
+          if (_sel.isNotEmpty)
+            SelectBar(
+              count: _sel.length,
+              onClose: () => setState(_sel.clear),
+              onAll: () => setState(() => _sel.addAll(list.map((w) => w.aid))),
+              onDelete: _deleteSel,
+            )
+          else
+            const SizedBox.shrink(),
+          Expanded(child: listView),
+        ],
+      );
+    },
+  );
 
   Widget _row(WatchState w, GColors g) {
     final t = DateTime.fromMillisecondsSinceEpoch(w.at);
