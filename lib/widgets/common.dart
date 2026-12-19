@@ -6,7 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../data/models.dart';
 
 /// Ruang kosong di bawah isi halaman supaya nggak ketutup navigasi mengambang.
-const double kNavSpace = 124;
+const double kNavSpace = 140;
 
 /// Buka link di browser.
 Future<void> openUrl(String url) async {
