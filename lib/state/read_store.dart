@@ -16,6 +16,7 @@ class MangaRead {
   int at = 0; // kapan terakhir dibaca (0 = nggak masuk riwayat)
   String mode = 'webtoon'; // webtoon | ltr | rtl
   final Set<String> read = {};
+  final Map<String, int> pages = {}; // halaman terakhir per chapter (mulai dari 0)
 
   MangaRead(this.mid, {this.title = '', this.cover = ''});
 
@@ -28,6 +29,7 @@ class MangaRead {
     'at': at,
     'mode': mode,
     'read': read.toList(),
+    'pages': pages,
   };
 
   factory MangaRead.fromJson(String mid, Map<String, dynamic> j) =>
@@ -37,7 +39,11 @@ class MangaRead {
         ..page = (j['page'] as num?)?.toInt() ?? 0
         ..at = (j['at'] as num?)?.toInt() ?? 0
         ..mode = '${j['mode'] ?? 'webtoon'}'
-        ..read.addAll(((j['read'] as List?) ?? const []).map((e) => '$e'));
+        ..read.addAll(((j['read'] as List?) ?? const []).map((e) => '$e'))
+        ..pages.addAll({
+          for (final e in ((j['pages'] as Map?) ?? const {}).entries)
+            '${e.key}': (e.value as num).toInt(),
+        });
 }
 
 /// Riwayat dan progres baca manga, disimpan di perangkat.
@@ -92,6 +98,23 @@ class ReadStore extends ChangeNotifier {
 
   String modeOf(String mid) => _data[mid]?.mode ?? 'webtoon';
 
+  /// Halaman terakhir (mulai dari 0) di chapter ini.
+  /// null kalau belum pernah dibuka atau sudah dibaca sampai habis.
+  int? pageOf(String mid, String chapterId) {
+    final s = _data[mid];
+    if (s == null || s.read.contains(chapterId)) return null;
+    final p = s.pages[chapterId];
+    if (p != null) return p;
+    return s.lastId == chapterId ? s.page : null;
+  }
+
+  /// Halaman untuk melanjutkan chapter ini saat dibuka lagi.
+  int resumePage(String mid, String chapterId) {
+    final s = _data[mid];
+    if (s == null) return 0;
+    return s.pages[chapterId] ?? (s.lastId == chapterId ? s.page : 0);
+  }
+
   /// Satu baris per judul, yang paling baru dibaca di atas.
   List<MangaRead> get history {
     final l = _data.values.where((m) => m.at > 0).toList()
@@ -111,16 +134,18 @@ class ReadStore extends ChangeNotifier {
       ..cover = m.cover
       ..lastLabel = c.short
       ..at = DateTime.now().millisecondsSinceEpoch;
-    if (s.lastId != c.id) s.page = 0;
+    if (s.lastId != c.id) s.page = s.pages[c.id] ?? 0;
     s.lastId = c.id;
+    if (!s.read.contains(c.id)) s.pages.putIfAbsent(c.id, () => s.page);
     _persist();
   }
 
   /// Simpan halaman terakhir (tanpa memicu rebuild, soalnya sering dipanggil).
   void savePage(String mid, int page) {
-    _of(mid)
+    final s = _of(mid)
       ..page = page
       ..at = DateTime.now().millisecondsSinceEpoch;
+    if (s.lastId.isNotEmpty) s.pages[s.lastId] = page;
     _persist(notify: false);
   }
 
