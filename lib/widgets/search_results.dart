@@ -5,6 +5,7 @@ import '../state/search_model.dart';
 import '../theme.dart';
 import 'anime_card.dart';
 import 'common.dart';
+import 'media_grid.dart' show animeGridDelegate;
 
 const _gridAnime = SliverGridDelegateWithMaxCrossAxisExtent(
   maxCrossAxisExtent: 150,
@@ -19,11 +20,13 @@ class SearchResults extends StatelessWidget {
   final String type;
   final CatState state;
   final void Function(SearchItem) onOpen;
+  final int cols; // kolom per baris (0 = otomatis)
   const SearchResults({
     super.key,
     required this.type,
     required this.state,
     required this.onOpen,
+    this.cols = 0,
   });
 
   @override
@@ -62,7 +65,7 @@ class SearchResults extends StatelessWidget {
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: _gridAnime,
+            gridDelegate: animeGridDelegate(cols),
             itemCount: state.items.length,
             itemBuilder: (_, i) {
               final d = state.items[i];
