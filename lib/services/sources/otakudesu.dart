@@ -1,12 +1,6 @@
 import '../../data/media_models.dart';
-import '../http.dart';
 import 'anilist.dart';
-
-/// Alamat backend scraper. Tes di Windows: localhost.
-/// Nanti kalau sudah di-deploy ke Vercel, ganti ke https://NAMA-PROYEK.vercel.app/api
-const String kOtakudesuApi = 'https://navigation-adequate-hamburg-lovely.trycloudflare.com/api';
-
-const _slow = Duration(seconds: 30);
+import 'otakudesu_scraper.dart';
 
 class OtakuStream {
   final String title;
@@ -34,14 +28,7 @@ double _score(String want, String got) {
   return w.intersection(g).length / w.union(g).length;
 }
 
-Future<List<dynamic>> _search(String q) async {
-  final j = await getJson(
-    '$kOtakudesuApi/search/${Uri.encodeComponent(q)}',
-    timeout: _slow,
-  );
-  final r = j['search_results'];
-  return r is List ? r : const [];
-}
+Future<List<dynamic>> _search(String q) => otakuSearch(q);
 
 Future<String> _findAnimeId(AnimeDetailData a) async {
   final titles = <String>[
@@ -75,9 +62,8 @@ Future<String> _findAnimeId(AnimeDetailData a) async {
 /// Cari anime di Otakudesu dari detail AniList, cocokin nomor episode, balikin link tonton.
 Future<OtakuStream> otakudesuStream(AnimeDetailData a, int epNo) async {
   final id = await _findAnimeId(a);
-  final detail = await getJson('$kOtakudesuApi/anime/$id', timeout: _slow);
-  final list = detail['episode_list'];
-  if (list is! List || list.isEmpty) {
+  final list = await otakuEpisodes(id);
+  if (list.isEmpty) {
     throw Exception('Daftar episode kosong di Otakudesu');
   }
   final re = RegExp(r'episode\s+(\d+)', caseSensitive: false);
@@ -90,7 +76,7 @@ Future<OtakuStream> otakudesuStream(AnimeDetailData a, int epNo) async {
     }
   }
   if (epId == null) throw Exception('Episode $epNo belum ada di Otakudesu');
-  final ep = await getJson('$kOtakudesuApi/episode/$epId', timeout: _slow);
+  final ep = await otakuEpisode(epId);
   final link = ep['stream_link'];
   if (link is! String || link.isEmpty) {
     throw Exception('Link tonton episode $epNo kosong');
@@ -119,10 +105,7 @@ class OtakuLatest {
 
 /// Anime yang lagi tayang dan baru update di Otakudesu (dari scraper /home).
 Future<List<OtakuLatest>> otakudesuLatest() async {
-  final j = await getJson('$kOtakudesuApi/home', timeout: _slow);
-  final h = j is Map ? j['home'] : null;
-  final l = h is Map ? h['on_going'] : null;
-  if (l is! List) return const [];
+  final l = await otakuHome();
   return [
     for (final e in l)
       if (e is Map && '${e['title']}'.trim().isNotEmpty)
