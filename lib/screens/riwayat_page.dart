@@ -126,7 +126,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
             listenable: WatchStore.instance,
             builder: (context, _) {
               final list = WatchStore.instance.history;
-              if (_tab == 1) return const MangaHistory();
+              if (_tab == 1) return MangaHistory(store: widget.store);
               if (list.isEmpty) {
                 return Center(
                   child: Text('Riwayat kosong.', style: TextStyle(color: g.mu)),
