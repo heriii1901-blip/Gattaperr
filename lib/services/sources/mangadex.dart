@@ -8,6 +8,9 @@ import 'source.dart';
 
 const _api = 'https://api.mangadex.org';
 
+/// Jumlah hasil per halaman di pencarian filter manga.
+const kMdFindPage = 50;
+
 /// Header buat API dan gambar MangaDex: pakai User-Agent sendiri, JANGAN kirim Referer.
 const Map<String, String> kMangaHeaders = {'User-Agent': 'Gattaper/1.0'};
 
@@ -205,6 +208,7 @@ Future<List<SearchItem>> mdFind(
   String q, {
   List<String> tags = const [],
   String sort = 'match',
+  int offset = 0,
 }) async {
   await _loadTags();
   final ids = [
@@ -224,6 +228,8 @@ Future<List<SearchItem>> mdFind(
     'includes[]': 'cover_art',
     'contentRating[]': _rating,
   };
+  params['limit'] = '$kMdFindPage';
+  params['offset'] = '$offset';
   if (hasQ) params['title'] = q.trim();
   if (ids.isNotEmpty) params['includedTags[]'] = ids;
   if (langs.isNotEmpty) params['originalLanguage[]'] = langs;
