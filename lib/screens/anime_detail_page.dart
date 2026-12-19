@@ -38,7 +38,7 @@ String _airing(NextEp n) {
 
 /// Cover diperbesar di tengah layar, sekelilingnya diburamkan.
 /// Tutup lewat tombol X di kanan atas atau tap di luar cover.
-void _zoomCover(BuildContext context, String name, String url) {
+void zoomCover(BuildContext context, String name, String url) {
   showGeneralDialog<void>(
     context: context,
     barrierDismissible: true,
@@ -387,7 +387,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
           GestureDetector(
             onTap: d.cover.isEmpty
                 ? null
-                : () => _zoomCover(context, d.title, d.cover),
+                : () => zoomCover(context, d.title, d.cover),
             child: SizedBox(
               width: 110,
               height: 160,
