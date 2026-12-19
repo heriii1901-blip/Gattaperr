@@ -42,7 +42,10 @@ const _noise = {'episode', 'subtitle', 'indonesia', 'sub', 'indo', 'batch'};
 Set<String> _words(String s) {
   final t = s
       .toLowerCase()
+      .replaceAll('otomege', 'otome game')
       .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
+      .replaceAll(RegExp(r'ou|oo'), 'o')
+      .replaceAll('uu', 'u')
       .split(RegExp(r'\s+'))
       .where((w) => w.isNotEmpty && !_noise.contains(w) && int.tryParse(w) == null);
   return t.toSet();
@@ -56,31 +59,75 @@ double _score(String want, String got) {
   return w.intersection(g).length / w.union(g).length;
 }
 
+// Judul berhuruf Jepang tidak berguna buat dicari di situs Indonesia
+final _cjk = RegExp(r'[\u3000-\u9fff\uff00-\uffef]');
+
+// Ejaan AniList yang beda dengan situs (tambah pasangan lain di sini kalau nemu)
+String _fix(String s) => s.replaceAllMapped(
+      RegExp('otomege', caseSensitive: false),
+      (_) => 'Otome Game',
+    );
+
+// Beberapa variasi kata kunci dari satu judul, karena pencarian situs itu literal
+List<String> _variants(String t) {
+  final out = <String>[];
+  void add(String s) {
+    final v = s.replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (v.length >= 3 && !out.contains(v)) out.add(v);
+  }
+
+  final fixed = _fix(t);
+  add(fixed);
+  add(t);
+  if (fixed.contains(':')) add(fixed.split(':').first);
+  final w = fixed.split(RegExp(r'\s+'));
+  if (w.length > 4) {
+    add(w.take(4).join(' ')); // 4 kata pertama
+    add(w.skip(1).join(' ')); // tanpa kata pertama
+  }
+  return out;
+}
+
 Future<String> _findAnimeId(AnimeDetailData a, _Site site) async {
-  final titles = <String>[
-    if (a.title.isNotEmpty) a.title,
-    if (a.altTitle.isNotEmpty && a.altTitle != a.title) a.altTitle,
-  ];
-  String? bestId;
-  var best = 0.0;
+  // Romaji dulu, lalu sinonim, judul Inggris paling akhir
+  final titles = <String>{
+    for (final t in [a.title, ...a.synonyms, a.altTitle])
+      if (t.trim().isNotEmpty && !_cjk.hasMatch(t)) t.trim(),
+  }.toList();
+  final queries = <String>[];
   for (final t in titles) {
-    final queries = <String>[t];
-    if (t.contains(':')) queries.add(t.split(':').first.trim());
-    for (final q in queries) {
-      final res = await site.search(q);
-      for (final r in res) {
-        final s = _score(t, '${r['title']}');
+    for (final q in _variants(t)) {
+      if (!queries.contains(q)) queries.add(q);
+    }
+  }
+  String? bestId;
+  var bestTitle = '';
+  var best = 0.0;
+  var tried = 0;
+  var gotAny = false;
+  for (final q in queries.take(10)) {
+    tried++;
+    final res = await site.search(q);
+    if (res.isNotEmpty) gotAny = true;
+    for (final r in res) {
+      final got = '${r['title']}';
+      for (final t in titles) {
+        final s = _score(t, got);
         if (s > best) {
           best = s;
           bestId = '${r['id']}';
+          bestTitle = got;
         }
       }
-      if (best >= 0.6) break;
     }
     if (best >= 0.6) break;
   }
   if (bestId == null || best < 0.4) {
-    throw Exception('Anime ini belum ketemu di ${site.name}');
+    throw Exception(
+      gotAny
+          ? 'Ada hasil tapi judulnya beda jauh (terdekat "$bestTitle", cocok ${(best * 100).round()}%)'
+          : 'Pencarian kosong, dicoba $tried kata kunci (contoh: "${queries.isEmpty ? '' : queries.first}")',
+    );
   }
   return bestId;
 }
