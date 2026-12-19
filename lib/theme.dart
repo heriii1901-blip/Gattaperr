@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// Warna Gattaper, sama dengan variabel CSS versi web.
 class GColors {
@@ -47,7 +46,7 @@ class GColors {
 
 ThemeData buildTheme(Brightness b) {
   final c = b == Brightness.dark ? GColors.dark : GColors.light;
-  final base = ThemeData(brightness: b, useMaterial3: true);
+  final base = ThemeData(brightness: b, useMaterial3: true, fontFamily: 'Inter');
   return base.copyWith(
     scaffoldBackgroundColor: c.bg,
     colorScheme: ColorScheme.fromSeed(seedColor: c.ac, brightness: b).copyWith(
@@ -60,7 +59,22 @@ ThemeData buildTheme(Brightness b) {
       outlineVariant: c.ln,
     ),
     dividerColor: c.ln,
-    textTheme: GoogleFonts.plusJakartaSansTextTheme(base.textTheme)
+    textTheme: _firm(base.textTheme)
         .apply(bodyColor: c.tx, displayColor: c.tx),
   );
 }
+
+/// Bobot huruf dinaikkan satu tingkat supaya teks terasa tegas, tidak tipis.
+TextTheme _firm(TextTheme t) => t.copyWith(
+  bodyLarge: t.bodyLarge?.copyWith(fontWeight: FontWeight.w500),
+  bodyMedium: t.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+  bodySmall: t.bodySmall?.copyWith(fontWeight: FontWeight.w500),
+  labelLarge: t.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+  labelMedium: t.labelMedium?.copyWith(fontWeight: FontWeight.w600),
+  labelSmall: t.labelSmall?.copyWith(fontWeight: FontWeight.w600),
+  titleSmall: t.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+  titleMedium: t.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+  titleLarge: t.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+  headlineSmall: t.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+  headlineMedium: t.headlineMedium?.copyWith(fontWeight: FontWeight.w800),
+);
