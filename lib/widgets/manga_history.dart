@@ -1,37 +1,29 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../data/manga_models.dart';
+import '../data/models.dart';
+import '../screens/manga_detail_page.dart';
+import '../state/app_store.dart';
+import '../state/read_store.dart';
 import '../theme.dart';
 import 'common.dart';
 import 'select_bar.dart';
 
-class _Manga {
-  final String title;
-  final String info;
-  bool fav;
-  _Manga(this.title, this.info, {this.fav = false});
-}
-
-// Data contoh, nanti diganti sumber manga asli
-final _items = [
-  _Manga('Majo to Youhei', 'Bab 49 - 20.51', fav: true),
-  _Manga('Utsurou Kanojo-tachi', 'Bab 7 - 20.51'),
-  _Manga('In Her Eyes', 'Bab 1 - 14.34'),
-];
-
 /// Riwayat manga/manhwa/manhua. Tahan lama = mode seleksi, bulatan di kanan, tombol hapus di atas.
 class MangaHistory extends StatefulWidget {
-  const MangaHistory({super.key});
+  final AppStore store;
+  const MangaHistory({super.key, required this.store});
 
   @override
   State<MangaHistory> createState() => _MangaHistoryState();
 }
 
 class _MangaHistoryState extends State<MangaHistory> {
-  final Set<String> _sel = {}; // judul yang lagi dipilih
+  final Set<String> _sel = {}; // id judul yang lagi dipilih
 
-  void _toggle(_Manga m) {
+  void _toggle(String mid) {
     setState(() {
-      if (!_sel.add(m.title)) _sel.remove(m.title);
+      if (!_sel.add(mid)) _sel.remove(mid);
     });
   }
 
@@ -41,84 +33,124 @@ class _MangaHistoryState extends State<MangaHistory> {
       'Hapus ${_sel.length} judul dari riwayat?',
     );
     if (!ok || !mounted) return;
-    setState(() {
-      _items.removeWhere((m) => _sel.contains(m.title));
-      _sel.clear();
-    });
+    for (final id in _sel) {
+      ReadStore.instance.removeHistory(id);
+    }
+    setState(_sel.clear);
+  }
+
+  void _open(String mid) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (ctx) => Scaffold(
+          body: SafeArea(
+            child: MangaDetailPage(
+              mid: mid,
+              store: widget.store,
+              onBack: () => Navigator.of(ctx).pop(),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final g = GColors.of(context);
-    final selecting = _sel.isNotEmpty;
-    return Column(
-      children: [
-        if (selecting)
-          SelectBar(
-            count: _sel.length,
-            onClose: () => setState(_sel.clear),
-            onAll: () => setState(() => _sel.addAll(_items.map((m) => m.title))),
-            onDelete: _deleteSel,
-          )
-        else
-          const SizedBox.shrink(),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, kNavSpace),
-            children: [
-              Text(
-                '1 hari yang lalu',
-                style: TextStyle(color: g.mu, fontWeight: FontWeight.w700),
+    return ListenableBuilder(
+      listenable: Listenable.merge([ReadStore.instance, widget.store]),
+      builder: (context, _) {
+        final items = ReadStore.instance.history;
+        final selecting = _sel.isNotEmpty;
+        return Column(
+          children: [
+            if (selecting)
+              SelectBar(
+                count: _sel.length,
+                onClose: () => setState(_sel.clear),
+                onAll: () => setState(() => _sel.addAll(items.map((m) => m.mid))),
+                onDelete: _deleteSel,
               ),
-              for (final m in _items)
-                InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: selecting ? () => _toggle(m) : null,
-                  onLongPress: () => _toggle(m),
-                  onSecondaryTap: () => _toggle(m),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Row(
+            Expanded(
+              child: items.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Belum ada manga yang dibaca.',
+                        style: TextStyle(color: g.mu),
+                      ),
+                    )
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, kNavSpace),
                       children: [
-                        SizedBox(
-                          width: 56,
-                          height: 84,
-                          child: CoverBox(name: m.title, radius: 6),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                m.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: g.tx,
-                                  fontWeight: FontWeight.w800,
-                                ),
+                        for (final m in items)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => selecting ? _toggle(m.mid) : _open(m.mid),
+                            onLongPress: () => _toggle(m.mid),
+                            onSecondaryTap: () => _toggle(m.mid),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 56,
+                                    height: 84,
+                                    child: CoverBox(
+                                      name: m.title,
+                                      url: m.cover,
+                                      radius: 6,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          m.title,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: g.tx,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          '${m.lastLabel} • ${ago(m.at)}',
+                                          style: TextStyle(color: g.mu),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (selecting)
+                                    SelectCircle(on: _sel.contains(m.mid))
+                                  else if (!widget.store.isFavManga(m.mid))
+                                    IconButton(
+                                      tooltip: 'Favorit',
+                                      onPressed: () => widget.store.toggleFavManga(
+                                        Manga(
+                                          id: m.mid,
+                                          title: m.title,
+                                          cover: m.cover,
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.favorite_border_rounded,
+                                      ),
+                                    ),
+                                ],
                               ),
-                              const SizedBox(height: 4),
-                              Text(m.info, style: TextStyle(color: g.mu)),
-                            ],
-                          ),
-                        ),
-                        if (selecting)
-                          SelectCircle(on: _sel.contains(m.title))
-                        else if (!m.fav)
-                          IconButton(
-                            onPressed: () => setState(() => m.fav = true),
-                            icon: const Icon(Icons.favorite_border_rounded),
+                            ),
                           ),
                       ],
                     ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
 }
