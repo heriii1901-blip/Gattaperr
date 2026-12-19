@@ -21,12 +21,14 @@ class SearchResults extends StatelessWidget {
   final CatState state;
   final void Function(SearchItem) onOpen;
   final int cols; // kolom per baris (0 = otomatis)
+  final VoidCallback? onMore; // muat halaman berikutnya
   const SearchResults({
     super.key,
     required this.type,
     required this.state,
     required this.onOpen,
     this.cols = 0,
+    this.onMore,
   });
 
   @override
@@ -59,7 +61,15 @@ class SearchResults extends StatelessWidget {
           );
 
     if (type == 'anime' || type == 'manga') {
-      return ListView(
+      return NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          // hampir sampai bawah -> muat halaman berikutnya otomatis
+          if (state.more && !state.loadingMore && n.metrics.extentAfter < 400) {
+            onMore?.call();
+          }
+          return false;
+        },
+        child: ListView(
         padding: pad,
         children: [
           GridView.builder(
@@ -78,7 +88,9 @@ class SearchResults extends StatelessWidget {
             },
           ),
           note,
+          _MoreFooter(state: state, onMore: onMore),
         ],
+        ),
       );
     }
 
@@ -93,6 +105,33 @@ class SearchResults extends StatelessWidget {
         ),
         note,
       ],
+    );
+  }
+}
+
+/// Di bawah grid: spinner saat memuat halaman berikutnya, atau tombol cadangan.
+class _MoreFooter extends StatelessWidget {
+  final CatState state;
+  final VoidCallback? onMore;
+  const _MoreFooter({required this.state, required this.onMore});
+
+  @override
+  Widget build(BuildContext context) {
+    if (!state.more) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Center(
+        child: state.loadingMore
+            ? const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              )
+            : TextButton(
+                onPressed: onMore,
+                child: const Text('Muat lebih banyak'),
+              ),
+      ),
     );
   }
 }
