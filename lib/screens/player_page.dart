@@ -42,6 +42,7 @@ class PlayerPage extends StatefulWidget {
   final String animeTitle;
   final String cover;
   final bool embedded;
+  final String referer;
   const PlayerPage({
     super.key,
     required this.title,
@@ -51,6 +52,7 @@ class PlayerPage extends StatefulWidget {
     required this.animeTitle,
     required this.cover,
     this.embedded = false,
+    this.referer = '',
   });
 
   @override
@@ -88,7 +90,12 @@ class _PlayerPageState extends State<PlayerPage> {
       ),
       body: SafeArea(
         child: InAppWebView(
-          initialUrlRequest: URLRequest(url: WebUri(widget.url)),
+          initialUrlRequest: URLRequest(
+            url: WebUri(widget.url),
+            headers: widget.referer.isEmpty
+                ? null
+                : {'Referer': widget.referer},
+          ),
           initialUserScripts: UnmodifiableListView([
             UserScript(
               source: _tracker(_start),
