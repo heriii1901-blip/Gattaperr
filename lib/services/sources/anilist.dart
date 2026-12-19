@@ -173,10 +173,56 @@ Future<AnimeDetailData> anilistDetail(int id) async {
 
 const anilist = Source('AniList', anilistSearch);
 
+// Genre resmi AniList; sisanya dikirim sebagai tag.
+const _aniGenres = {
+  'Action', 'Adventure', 'Comedy', 'Drama', 'Ecchi', 'Fantasy', 'Horror',
+  'Mahou Shoujo', 'Mecha', 'Music', 'Mystery', 'Psychological', 'Romance',
+  'Sci-Fi', 'Slice of Life', 'Sports', 'Supernatural', 'Thriller',
+};
+
+Map<String, List<String>>? _filterCache;
+
+/// Genre + tag AniList (non-dewasa), dikelompokkan. Di-cache sampai app ditutup.
+Future<Map<String, List<String>>> anilistFilterSections() async {
+  final c = _filterCache;
+  if (c != null) return c;
+  final d = await _gql(
+    r'query { MediaTagCollection { name category isAdult } }',
+    const {},
+  );
+  final secs = <String, List<String>>{
+    'Genre': _aniGenres.toList()..sort(),
+    'Demografis': [],
+    'Tema': [],
+    'Latar': [],
+    'Karakter': [],
+    'Format': [],
+  };
+  for (final t in (d['MediaTagCollection'] as List?) ?? const []) {
+    if (t is! Map || t['isAdult'] == true) continue;
+    final cat = '${t['category']}';
+    final sec = cat == 'Demographic'
+        ? 'Demografis'
+        : cat.startsWith('Setting')
+        ? 'Latar'
+        : cat.startsWith('Cast')
+        ? 'Karakter'
+        : cat == 'Technical'
+        ? 'Format'
+        : 'Tema';
+    secs[sec]!.add('${t['name']}');
+  }
+  for (final l in secs.values) {
+    l.sort();
+  }
+  secs.removeWhere((_, v) => v.isEmpty);
+  return _filterCache = secs;
+}
+
 const _findQuery = r'''
-query ($q: String, $genres: [String], $sort: [MediaSort], $n: Int) {
+query ($q: String, $genres: [String], $tags: [String], $sort: [MediaSort], $n: Int) {
   Page(perPage: $n) {
-    media(search: $q, genre_in: $genres, type: ANIME, isAdult: false, sort: $sort) {
+    media(search: $q, genre_in: $genres, tag_in: $tags, type: ANIME, isAdult: false, sort: $sort) {
       id idMal
       title { romaji english }
       coverImage { large }
@@ -199,9 +245,12 @@ Future<List<SearchItem>> anilistFind(
     'newest': 'START_DATE_DESC',
   };
   final s = sorts[sort] ?? (hasQ ? 'SEARCH_MATCH' : 'POPULARITY_DESC');
+  final gs = genres.where(_aniGenres.contains).toList();
+  final tg = genres.where((x) => !_aniGenres.contains(x)).toList();
   final d = await _gql(_findQuery, {
     'q': hasQ ? q.trim() : null,
-    'genres': genres.isEmpty ? null : genres,
+    'genres': gs.isEmpty ? null : gs,
+    'tags': tg.isEmpty ? null : tg,
     'sort': [s],
     'n': 24,
   });
