@@ -17,15 +17,15 @@ class GColors {
   });
 
   static const light = GColors(
-    bg: Color(0xFFF6F8FC),
-    sf: Color(0xFFEDF0F6),
-    sf2: Color(0xFFE3E7EF),
-    tx: Color(0xFF1A1D23),
-    mu: Color(0xFF5B6270),
-    dis: Color(0xFF9AA1AE),
-    ac: Color(0xFF1A73E8),
-    ac2: Color(0xFFD6E4FB),
-    ln: Color(0xFFD5DAE3),
+    bg: Color(0xFFE8EAEF),
+    sf: Color(0xFFDDE0E7),
+    sf2: Color(0xFFD0D4DD),
+    tx: Color(0xFF1B1E26),
+    mu: Color(0xFF4F5666),
+    dis: Color(0xFF8A91A0),
+    ac: Color(0xFF2756BF),
+    ac2: Color(0xFFC5D3F2),
+    ln: Color(0xFFBCC2CE),
   );
 
   static const dark = GColors(
