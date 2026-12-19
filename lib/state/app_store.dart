@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/manga_models.dart';
 import '../data/media_models.dart';
 import '../data/models.dart';
 import '../services/sources/anilist.dart';
@@ -35,7 +36,9 @@ class AppStore extends ChangeNotifier {
   String cat = 'anime'; // tab aktif di Koleksi
   int? viewAid; // anime yang lagi dibuka detailnya dari Koleksi
   int? cariAid; // anime yang lagi dibuka detailnya dari Cari
-
+  String? viewManga; // manga yang lagi dibuka detailnya dari Koleksi
+  String? cariManga; // manga yang lagi dibuka detailnya dari Cari
+  
   static Future<AppStore> load() async {
     final sp = await SharedPreferences.getInstance();
     final s = AppStore._(sp);
@@ -243,6 +246,42 @@ class AppStore extends ChangeNotifier {
       ];
     }
     _persist();
+  }
+
+  bool isFavManga(String mid) => items.any((x) => x.mid == mid);
+
+  /// Favorit manga: sekali tekan masuk Koleksi (tab Manga/Hwa/Hua), tekan lagi keluar.
+  void toggleFavManga(Manga m) {
+    if (isFavManga(m.id)) {
+      items = items.where((x) => x.mid != m.id).toList();
+    } else {
+      final now = DateTime.now().millisecondsSinceEpoch;
+      items = [
+        CollectionItem(
+          id: now,
+          t: 'manga',
+          n: m.title,
+          mid: m.id,
+          cover: m.cover,
+          ts: now,
+          genres: m.genres,
+        ),
+        ...items,
+      ];
+    }
+    _persist();
+  }
+
+  void setViewManga(String? mid) {
+    if (mid == viewManga) return;
+    viewManga = mid;
+    notifyListeners();
+  }
+
+  void setCariManga(String? mid) {
+    if (mid == cariManga) return;
+    cariManga = mid;
+    notifyListeners();
   }
 
   void setCat(String c) {
