@@ -463,6 +463,7 @@ class _CariPageState extends State<CariPage> {
                         }
                       },
                       cols: widget.store.gridCari,
+                      onMore: () => _model.loadMore(_cat),
                     ),
             ),
           ],
