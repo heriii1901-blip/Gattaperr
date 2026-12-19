@@ -695,6 +695,7 @@ class _OtakuPlayState extends State<_OtakuPlay> {
               builder: (_) => PlayerPage(
                 title: s.title,
                 url: s.streamUrl,
+                referer: s.referer,
                 aid: widget.anime.aid,
                 epNo: widget.ep.no,
                 animeTitle: widget.anime.title,
