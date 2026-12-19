@@ -32,7 +32,7 @@ class SearchResults extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = GColors.of(context);
-    const pad = EdgeInsets.fromLTRB(20, 4, 20, kNavSpace);
+    const pad = EdgeInsets.fromLTRB(14, 4, 14, kNavSpace);
 
     Widget msg(String t) => Center(
       child: Text(
