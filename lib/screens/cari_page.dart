@@ -10,6 +10,7 @@ import '../services/sources/otakudesu.dart';
 import '../widgets/anime_card.dart';
 import '../widgets/cat_pills.dart';
 import '../widgets/common.dart';
+import '../widgets/media_grid.dart' show animeGridDelegate, gridColsMenuItems;
 import '../widgets/search_results.dart';
 import 'anime_detail_page.dart';
 
@@ -175,12 +176,7 @@ class _CariPageState extends State<CariPage> {
             GridView.builder(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 150,
-                childAspectRatio: 2 / 3,
-                mainAxisSpacing: 10,
-                crossAxisSpacing: 10,
-              ),
+              gridDelegate: animeGridDelegate(widget.store.gridCari),
               itemCount: list.length,
               itemBuilder: (_, i) => AnimeCard(
                 title: list[i].title,
@@ -248,6 +244,8 @@ class _CariPageState extends State<CariPage> {
         _sort = 'match';
       });
       _run();
+    } else if (v.startsWith('cols:')) {
+      widget.store.setGridCols('cari', int.parse(v.substring(5)));
     } else if (v.startsWith('sort:')) {
       setState(() {
         _sort = v.substring(5);
@@ -306,6 +304,8 @@ class _CariPageState extends State<CariPage> {
               checked: _sort == e.key,
               child: Text(e.value),
             ),
+          const PopupMenuDivider(),
+          ...gridColsMenuItems(widget.store.gridCari),
           const PopupMenuDivider(),
           const PopupMenuItem<String>(
             value: 'reload',
@@ -459,6 +459,7 @@ class _CariPageState extends State<CariPage> {
                       type: _cat,
                       state: cur,
                       onOpen: (it) => widget.store.setCariView(it.aid),
+                      cols: widget.store.gridCari,
                     ),
             ),
           ],
