@@ -11,6 +11,7 @@ import '../state/app_store.dart';
 import '../state/watch_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/detail_bar.dart';
 import '../widgets/episode_card.dart';
 
 const _hari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
@@ -263,21 +264,10 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
 
           return CustomScrollView(
             slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 20, 0),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: widget.onBack,
-                      icon: const Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        size: 16,
-                      ),
-                      label: const Text('Kembali'),
-                    ),
-                  ),
-                ),
+              DetailBar(
+                title: d?.title ?? 'Anime',
+                onBack: widget.onBack,
+                onRefresh: _load,
               ),
               if (_status == 'loading')
                 SliverToBoxAdapter(child: _Note('Memuat…', g.mu)),
@@ -322,14 +312,10 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
                   sliver: SliverLayoutBuilder(
                     builder: (context, c) => SliverGrid.builder(
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: c.crossAxisExtent >= 900
-                            ? 4
-                            : c.crossAxisExtent >= 560
-                            ? 3
-                            : 2,
-                        mainAxisExtent: 76,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 10,
+                        crossAxisCount: c.crossAxisExtent >= 900 ? 4 : 3,
+                        mainAxisExtent: 58,
+                        crossAxisSpacing: 8,
+                        mainAxisSpacing: 8,
                       ),
                       itemCount: list.length,
                       itemBuilder: (_, i) => EpisodeCard(
