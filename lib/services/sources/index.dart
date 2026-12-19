@@ -1,6 +1,7 @@
 import '../../data/media_models.dart';
 import 'anilist.dart';
 import 'dailymotion.dart';
+import 'mangadex.dart';
 import 'openverse.dart';
 import 'source.dart';
 import 'wallhaven.dart';
@@ -8,6 +9,7 @@ import 'wallhaven.dart';
 /// Daftar sumber per kategori. Nambah situs baru = bikin 1 file di folder ini, lalu daftarin di sini.
 const Map<String, List<Source>> kSources = {
   'anime': [anilist],
+  'manga': [mangadex],
   'video': [dailymotion],
   'foto': [wallhaven, openverse],
 };
