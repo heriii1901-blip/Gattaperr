@@ -20,82 +20,68 @@ class EpisodeCard extends StatelessWidget {
     final g = GColors.of(context);
     final w = WatchStore.instance.get(aid, ep.no);
     final done = w?.done ?? false;
-    final sub = ep.title.isNotEmpty ? ep.title : ep.aired;
+    // redup begitu sudah ditonton sedikit pun
+    final started = done || (w != null && w.progress > 0);
+    final shown = done ? 1.0 : (w?.progress ?? 0.0);
+    final sub = [
+      if (ep.filler) 'Filler',
+      ep.title.isNotEmpty ? ep.title : ep.aired,
+    ].where((e) => e.isNotEmpty).join(' • ');
     void toggle() => WatchStore.instance.toggleDone(aid, ep.no);
 
-    return Opacity(
-      opacity: done ? 0.45 : 1,
-      child: Material(
-        color: g.sf,
-        clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: g.ln),
-        ),
-        child: InkWell(
-          onTap: onTap,
-          onLongPress: toggle,
-          onSecondaryTap: toggle,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
+    return Material(
+      color: g.sf,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: g.ln),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: toggle,
+        onSecondaryTap: toggle,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Opacity(
+                opacity: started ? 0.5 : 1,
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              'Episode ${ep.no}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: g.ac,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          if (ep.filler)
-                            Text(
-                              'Filler',
-                              style: TextStyle(color: g.mu, fontSize: 10),
-                            ),
-                          if (done)
-                            Padding(
-                              padding: const EdgeInsets.only(left: 4),
-                              child: Icon(
-                                Icons.check_circle_rounded,
-                                size: 14,
-                                color: g.ac,
-                              ),
-                            ),
-                        ],
+                      Text(
+                        'Episode ${ep.no}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: g.ac,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                       if (sub.isNotEmpty)
                         Text(
                           sub,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: g.tx, fontSize: 12),
+                          style: TextStyle(color: g.tx, fontSize: 11),
                         ),
                     ],
                   ),
                 ),
               ),
-              if (w != null && w.progress > 0)
-                LinearProgressIndicator(
-                  value: w.progress,
-                  minHeight: 4,
-                  color: g.ac,
-                  backgroundColor: g.ac2,
-                ),
-            ],
-          ),
+            ),
+            if (started)
+              LinearProgressIndicator(
+                value: shown,
+                minHeight: 5,
+                color: g.ac,
+                backgroundColor: g.ac2,
+              ),
+          ],
         ),
       ),
     );
