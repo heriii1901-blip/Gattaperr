@@ -155,3 +155,90 @@ Future<List<SearchItem>> _searchItems(String q) async {
 }
 
 const mangadex = Source('MangaDex', _searchItems);
+
+Map<String, String>? _tagIds; // nama tag -> id MangaDex
+Map<String, List<String>>? _tagSections;
+
+const _origin = {
+  'Manga': ['ja'],
+  'Manhwa': ['ko'],
+  'Manhua': ['zh', 'zh-hk'],
+};
+
+Future<void> _loadTags() async {
+  if (_tagIds != null) return;
+  final j = await _get('/manga/tag');
+  final ids = <String, String>{};
+  final secs = <String, List<String>>{'Genre': [], 'Tema': [], 'Format': []};
+  for (final d in (j['data'] as List?) ?? const []) {
+    if (d is! Map) continue;
+    final a = (d['attributes'] as Map?) ?? const {};
+    final name = _pick(a['name']);
+    final sec = switch ('${a['group']}') {
+      'genre' => 'Genre',
+      'theme' => 'Tema',
+      'format' => 'Format',
+      _ => '',
+    };
+    if (name.isEmpty || sec.isEmpty) continue;
+    ids[name] = '${d['id']}';
+    secs[sec]!.add(name);
+  }
+  for (final l in secs.values) {
+    l.sort();
+  }
+  _tagIds = ids;
+  _tagSections = secs;
+}
+
+/// Isi lembar filter manga: Jenis (Manga/Manhwa/Manhua) + genre, tema, format.
+Future<Map<String, List<String>>> mdFilterSections() async {
+  await _loadTags();
+  return {
+    'Jenis': const ['Manga', 'Manhwa', 'Manhua'],
+    ..._tagSections!,
+  };
+}
+
+/// Cari manga lewat judul dan/atau genre/jenis. sort: match | popular | score | newest
+Future<List<SearchItem>> mdFind(
+  String q, {
+  List<String> tags = const [],
+  String sort = 'match',
+}) async {
+  await _loadTags();
+  final ids = [
+    for (final t in tags)
+      if (_tagIds![t] != null) _tagIds![t]!,
+  ];
+  final langs = [for (final t in tags) ...?_origin[t]];
+  final hasQ = q.trim().isNotEmpty;
+  final order = switch (sort) {
+    'popular' => 'order[followedCount]',
+    'score' => 'order[rating]',
+    'newest' => 'order[latestUploadedChapter]',
+    _ => hasQ ? 'order[relevance]' : 'order[followedCount]',
+  };
+  final params = <String, dynamic>{
+    'limit': '24',
+    'includes[]': 'cover_art',
+    'contentRating[]': _rating,
+  };
+  if (hasQ) params['title'] = q.trim();
+  if (ids.isNotEmpty) params['includedTags[]'] = ids;
+  if (langs.isNotEmpty) params['originalLanguage[]'] = langs;
+  params[order] = 'desc';
+  final j = await _get('/manga', params);
+  return [
+    for (final d in (j['data'] as List?) ?? const [])
+      if (d is Map)
+        SearchItem(
+          id: _manga(d).id,
+          type: 'manga',
+          title: _manga(d).title,
+          cover: _manga(d).cover,
+          sub: _manga(d).status,
+          source: 'MangaDex',
+        ),
+  ];
+}
