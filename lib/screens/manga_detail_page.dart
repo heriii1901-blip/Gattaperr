@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/manga_models.dart';
@@ -6,10 +7,14 @@ import '../state/app_store.dart';
 import '../state/read_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/detail_bar.dart';
 import 'anime_detail_page.dart' show zoomCover;
 import 'manga_reader_page.dart';
 
-String _tgl(DateTime? t) => t == null ? '' : '${t.day}/${t.month}/${t.year}';
+String _p2(int x) => x.toString().padLeft(2, '0');
+String _tgl(DateTime? t) =>
+    t == null ? '' : '${_p2(t.day)}/${_p2(t.month)}/${t.year}';
+String _bhs(String l) => l == 'id' ? 'IN' : l.toUpperCase();
 
 /// Halaman detail manga/manhwa/manhua: cover, info, deskripsi, genre, daftar chapter.
 /// Dipakai dari Koleksi, Cari, dan Riwayat.
@@ -29,17 +34,35 @@ class MangaDetailPage extends StatefulWidget {
 }
 
 class _MangaDetailPageState extends State<MangaDetailPage> {
+  final _sc = ScrollController();
   Manga? _m;
   List<MangaChapter> _chs = []; // urut lama -> baru
   String _status = 'loading'; // loading | done | error
   bool _chLoading = true;
   bool _newestFirst = true;
   bool _fullDesc = false;
+  bool _fabOpen = true; // tombol Mulai/Lanjut: terbuka (ada teks) atau cuma ▶
 
   @override
   void initState() {
     super.initState();
+    _sc.addListener(_onScroll);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _sc.dispose();
+    super.dispose();
+  }
+
+  // terbuka di paling atas atau saat scroll naik, mengecil jadi ▶ saat scroll turun
+  void _onScroll() {
+    if (!_sc.hasClients) return;
+    final open =
+        _sc.offset < 80 ||
+        _sc.position.userScrollDirection == ScrollDirection.forward;
+    if (open != _fabOpen) setState(() => _fabOpen = open);
   }
 
   Future<void> _load() async {
@@ -69,14 +92,27 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
     }
   }
 
+  void _refresh() {
+    setState(() {
+      _status = 'loading';
+      _chLoading = true;
+    });
+    _load();
+  }
+
   void _read(int i) {
     final m = _m;
     if (m == null || i < 0 || i >= _chs.length) return;
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => MangaReaderPage(manga: m, chapters: _chs, index: i),
-      ),
-    );
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(
+            builder: (_) => MangaReaderPage(manga: m, chapters: _chs, index: i),
+          ),
+        )
+        .then((_) {
+          // balik dari pembaca: segarkan info halaman di daftar chapter
+          if (mounted) setState(() {});
+        });
   }
 
   // chapter yang dilanjutkan: habis chapter terakhir dibaca tamat -> chapter berikutnya
@@ -104,134 +140,200 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
         listenable: Listenable.merge([widget.store, ReadStore.instance]),
         builder: (context, _) {
           final fav = m != null && widget.store.isFavManga(m.id);
-          return CustomScrollView(
-            slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 20, 0),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: widget.onBack,
-                      icon: const Icon(
-                        Icons.arrow_back_ios_new_rounded,
-                        size: 16,
-                      ),
-                      label: const Text('Kembali'),
-                    ),
+          return Stack(
+            children: [
+              CustomScrollView(
+                controller: _sc,
+                slivers: [
+                  DetailBar(
+                    title: m?.title ?? 'Manga',
+                    onBack: widget.onBack,
+                    onRefresh: _refresh,
                   ),
-                ),
-              ),
-              if (_status == 'loading')
-                SliverToBoxAdapter(child: _Note('Memuat…', g.mu)),
-              if (_status == 'error')
-                SliverToBoxAdapter(
-                  child: _Note('Gagal memuat detail manga.', g.mu),
-                ),
-              if (m != null) ...[
-                SliverToBoxAdapter(child: _top(m, g)),
-                SliverToBoxAdapter(child: _actions(m, fav, g)),
-                if (m.description.isNotEmpty)
-                  SliverToBoxAdapter(child: _desc(m, g)),
-                if (m.genres.isNotEmpty) SliverToBoxAdapter(child: _genres(m, g)),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 8, 4),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            _chLoading ? 'Chapter' : '${_chs.length} chapter',
-                            style: TextStyle(
-                              color: g.tx,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: _newestFirst ? 'Terbaru dulu' : 'Terlama dulu',
-                          onPressed: () =>
-                              setState(() => _newestFirst = !_newestFirst),
-                          icon: const Icon(Icons.swap_vert_rounded),
-                        ),
-                      ],
+                  if (_status == 'loading')
+                    SliverToBoxAdapter(child: _Note('Memuat…', g.mu)),
+                  if (_status == 'error')
+                    SliverToBoxAdapter(
+                      child: _Note('Gagal memuat detail manga.', g.mu),
                     ),
-                  ),
-                ),
-                if (_chLoading)
-                  SliverToBoxAdapter(child: _Note('Memuat chapter…', g.mu))
-                else if (_chs.isEmpty)
-                  SliverToBoxAdapter(
-                    child: _Note(
-                      'Belum ada chapter berbahasa Indonesia/Inggris yang bisa dibaca di sini.',
-                      g.mu,
-                    ),
-                  )
-                else
-                  SliverList(
-                    delegate: SliverChildBuilderDelegate((context, i) {
-                      final c = list[i];
-                      final real = _newestFirst ? _chs.length - 1 - i : i;
-                      final done = ReadStore.instance.isRead(m.id, c.id);
-                      final sub = [
-                        if (c.lang.isNotEmpty) c.lang.toUpperCase(),
-                        if (c.at != null) _tgl(c.at),
-                      ].join(' • ');
-                      return InkWell(
-                        onTap: () => _read(real),
-                        onLongPress: () =>
-                            ReadStore.instance.toggleRead(m.id, c.id),
-                        onSecondaryTap: () =>
-                            ReadStore.instance.toggleRead(m.id, c.id),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 10,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      c.label,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: done ? g.dis : g.tx,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                    if (sub.isNotEmpty)
-                                      Text(
-                                        sub,
-                                        style: TextStyle(
-                                          color: g.mu,
-                                          fontSize: 12,
-                                        ),
-                                      ),
-                                  ],
+                  if (m != null) ...[
+                    SliverToBoxAdapter(child: _top(m, g)),
+                    SliverToBoxAdapter(child: _actions(m, fav, g)),
+                    if (m.description.isNotEmpty)
+                      SliverToBoxAdapter(child: _desc(m, g)),
+                    if (m.genres.isNotEmpty)
+                      SliverToBoxAdapter(child: _genres(m, g)),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 18, 8, 8),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _chLoading
+                                    ? 'Chapter'
+                                    : '${_chs.length} chapter',
+                                style: TextStyle(
+                                  color: g.tx,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
-                              if (done)
-                                Icon(
-                                  Icons.check_rounded,
-                                  size: 18,
-                                  color: g.dis,
-                                ),
-                            ],
-                          ),
+                            ),
+                            IconButton(
+                              tooltip: _newestFirst
+                                  ? 'Terbaru dulu'
+                                  : 'Terlama dulu',
+                              onPressed: () =>
+                                  setState(() => _newestFirst = !_newestFirst),
+                              icon: const Icon(Icons.swap_vert_rounded),
+                            ),
+                          ],
                         ),
-                      );
-                    }, childCount: list.length),
-                  ),
-                const SliverToBoxAdapter(child: SizedBox(height: kNavSpace)),
-              ],
+                      ),
+                    ),
+                    if (_chLoading)
+                      SliverToBoxAdapter(child: _Note('Memuat chapter…', g.mu))
+                    else if (_chs.isEmpty)
+                      SliverToBoxAdapter(
+                        child: _Note(
+                          'Belum ada chapter berbahasa Indonesia/Inggris yang bisa dibaca di sini.',
+                          g.mu,
+                        ),
+                      )
+                    else
+                      SliverList(
+                        delegate: SliverChildBuilderDelegate((context, i) {
+                          final real = _newestFirst ? _chs.length - 1 - i : i;
+                          return _chapter(list[i], real, m, g);
+                        }, childCount: list.length),
+                      ),
+                    const SliverToBoxAdapter(child: SizedBox(height: kNavSpace)),
+                  ],
+                ],
+              ),
+              _fab(g),
             ],
           );
         },
+      ),
+    );
+  }
+
+  // Kartu chapter: "Bab 8 - judul", lalu "IN - 30/08/2026 • Halaman: 6".
+  // Halaman cuma muncul kalau chapter dibuka tapi belum dibaca sampai habis.
+  Widget _chapter(MangaChapter c, int real, Manga m, GColors g) {
+    final rs = ReadStore.instance;
+    final done = rs.isRead(m.id, c.id);
+    final pg = rs.pageOf(m.id, c.id); // null = belum dibuka atau sudah tamat
+    final sub = [
+      [
+        if (c.lang.isNotEmpty) _bhs(c.lang),
+        if (c.at != null) _tgl(c.at),
+      ].join(' - '),
+      if (pg != null) 'Halaman: ${pg + 1}',
+    ].where((e) => e.isNotEmpty).join(' • ');
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+      child: Opacity(
+        // redup cuma kalau sudah tamat dibaca
+        opacity: done ? 0.45 : 1,
+        child: Material(
+          color: g.sf,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: g.ln),
+          ),
+          child: InkWell(
+            onTap: () => _read(real),
+            onLongPress: () => rs.toggleRead(m.id, c.id),
+            onSecondaryTap: () => rs.toggleRead(m.id, c.id),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          c.label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: g.tx,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (sub.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Text(
+                              sub,
+                              style: TextStyle(color: g.mu, fontSize: 12),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (done)
+                    Icon(Icons.check_rounded, size: 18, color: g.tx),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Tombol mengambang ala Tachiyomi: "▶ Mulai" / "▶ Lanjut", mengecil jadi ▶ saat scroll turun.
+  Widget _fab(GColors g) {
+    if (_chLoading || _chs.isEmpty) return const SizedBox.shrink();
+    final started = ReadStore.instance.of(widget.mid)?.lastId.isNotEmpty == true;
+    final on = Theme.of(context).colorScheme.onPrimary;
+    return Positioned(
+      right: 16,
+      // di atas navigasi mengambang (tinggi 80 + jarak 10)
+      bottom: 102 + MediaQuery.of(context).viewPadding.bottom,
+      child: Material(
+        color: g.ac,
+        elevation: 4,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _read(_resumeIndex()),
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: _fabOpen ? 18 : 14,
+                vertical: 14,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.play_arrow_rounded, size: 24, color: on),
+                  if (_fabOpen) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      started ? 'Lanjut' : 'Mulai',
+                      style: TextStyle(
+                        color: on,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -281,16 +383,6 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
       spacing: 10,
       runSpacing: 8,
       children: [
-        if (!_chLoading && _chs.isNotEmpty)
-          FilledButton.icon(
-            onPressed: () => _read(_resumeIndex()),
-            icon: const Icon(Icons.play_arrow_rounded, size: 18),
-            label: Text(
-              ReadStore.instance.of(m.id)?.lastId.isNotEmpty == true
-                  ? 'Lanjut ${_chs[_resumeIndex()].short}'
-                  : 'Mulai baca',
-            ),
-          ),
         OutlinedButton.icon(
           onPressed: () => widget.store.toggleFavManga(m),
           icon: Icon(
