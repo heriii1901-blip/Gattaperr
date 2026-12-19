@@ -7,6 +7,32 @@ import '../theme.dart';
 import 'anime_card.dart';
 import 'common.dart';
 
+/// Grid cover anime. cols = 2/3/4 (pilihan user); 0 = otomatis seperti dulu.
+SliverGridDelegate animeGridDelegate(int cols) => cols > 0
+    ? SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: cols,
+        childAspectRatio: 2 / 3,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+      )
+    : const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 150,
+        childAspectRatio: 2 / 3,
+        mainAxisSpacing: 10,
+        crossAxisSpacing: 10,
+      );
+
+/// Isi menu titik tiga: judul + pilihan 2/3/4 kolom. Nilai yang dikirim: 'cols:3', dst.
+List<PopupMenuEntry<String>> gridColsMenuItems(int current) => [
+  const PopupMenuItem<String>(enabled: false, child: Text('Kolom per baris')),
+  for (final n in const [2, 3, 4])
+    CheckedPopupMenuItem<String>(
+      value: 'cols:$n',
+      checked: current == n,
+      child: Text('$n kolom'),
+    ),
+];
+
 /// Isi tab Koleksi: anime = grid cover, foto = lembaran dikipas, video = grid ala Pinterest.
 class MediaGrid extends StatelessWidget {
   final String type;
@@ -14,6 +40,7 @@ class MediaGrid extends StatelessWidget {
   final void Function(int aid)? onOpen;
   final Set<int> selected; // id item yang lagi dipilih (mode seleksi)
   final void Function(CollectionItem)? onSelect;
+  final int cols; // kolom per baris (0 = otomatis)
   const MediaGrid({
     super.key,
     required this.type,
@@ -21,6 +48,7 @@ class MediaGrid extends StatelessWidget {
     this.onOpen,
     this.selected = const {},
     this.onSelect,
+    this.cols = 0,
   });
 
   @override
@@ -37,12 +65,7 @@ class MediaGrid extends StatelessWidget {
       return GridView.builder(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: pad,
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 150,
-          childAspectRatio: 2 / 3,
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-        ),
+        gridDelegate: animeGridDelegate(cols),
         itemCount: list.length,
         itemBuilder: (_, i) {
           final d = list[i];
