@@ -13,6 +13,7 @@ class Cat {
 
 const List<Cat> kCats = [
   Cat('anime', 'Anime', Icons.movie_filter_rounded),
+  Cat('manga', 'Manga', Icons.menu_book_rounded),
   Cat('video', 'Video', Icons.play_circle_rounded),
   Cat('foto', 'Foto', Icons.photo_library_rounded),
 ];
@@ -30,6 +31,7 @@ class CollectionItem {
   final String n;
   final List<int> seasons;
   final int? aid;
+  final String? mid; // id MangaDex, cuma buat manga
   final String? cover;
   final double h;
   final int c;
@@ -44,6 +46,7 @@ class CollectionItem {
     required this.n,
     this.seasons = const [],
     this.aid,
+    this.mid,
     this.cover,
     this.h = 1.3,
     this.c = 1,
@@ -66,6 +69,7 @@ class CollectionItem {
         n: n,
         seasons: seasons ?? this.seasons,
         aid: aid,
+        mid: mid,
         cover: cover,
         h: h,
         c: c,
@@ -80,6 +84,7 @@ class CollectionItem {
     'n': n,
     'seasons': seasons,
     'aid': aid,
+    'mid': mid,
     'cover': cover,
     'h': h,
     'c': c,
@@ -97,6 +102,7 @@ class CollectionItem {
         .map((e) => (e as num).toInt())
         .toList(),
     aid: (j['aid'] as num?)?.toInt(),
+    mid: j['mid'] as String?,
     cover: j['cover'] as String?,
     h: ((j['h'] as num?) ?? 1.3).toDouble(),
     c: ((j['c'] as num?) ?? 1).toInt(),
