@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../data/media_models.dart';
@@ -32,6 +34,73 @@ String _airing(NextEp n) {
   final t = DateTime.fromMillisecondsSinceEpoch(n.airingAt * 1000);
   String p(int x) => x.toString().padLeft(2, '0');
   return 'Eps. ${n.episode} · ${_hari[t.weekday - 1]}, ${t.day} ${_bulan[t.month - 1]} ${p(t.hour)}.${p(t.minute)}';
+}
+
+/// Cover diperbesar di tengah layar, sekelilingnya diburamkan.
+/// Tutup lewat tombol X di kanan atas atau tap di luar cover.
+void _zoomCover(BuildContext context, String name, String url) {
+  showGeneralDialog<void>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Tutup',
+    barrierColor: Colors.transparent,
+    transitionDuration: const Duration(milliseconds: 220),
+    transitionBuilder: (_, anim, __, child) =>
+        FadeTransition(opacity: anim, child: child),
+    pageBuilder: (ctx, anim, __) {
+      final size = MediaQuery.sizeOf(ctx);
+      return Material(
+        type: MaterialType.transparency,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                onTap: () => Navigator.of(ctx).pop(),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                  child: ColoredBox(
+                    color: Colors.black.withValues(alpha: .45),
+                  ),
+                ),
+              ),
+            ),
+            Center(
+              child: ScaleTransition(
+                scale: Tween<double>(begin: .9, end: 1).animate(
+                  CurvedAnimation(parent: anim, curve: Curves.easeOutCubic),
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: size.width * .85,
+                    maxHeight: size.height * .75,
+                  ),
+                  child: AspectRatio(
+                    aspectRatio: 2 / 3,
+                    child: InteractiveViewer(
+                      child: CoverBox(name: name, url: url, radius: 16),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: MediaQuery.paddingOf(ctx).top + 8,
+              right: 12,
+              child: IconButton.filled(
+                tooltip: 'Tutup',
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.black54,
+                  foregroundColor: Colors.white,
+                ),
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () => Navigator.of(ctx).pop(),
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 }
 
 /// Halaman detail anime ala Tachiyomi: cover, info, deskripsi, genre, lalu daftar episode.
@@ -315,10 +384,15 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: 110,
-            height: 160,
-            child: CoverBox(name: d.title, url: d.cover),
+          GestureDetector(
+            onTap: d.cover.isEmpty
+                ? null
+                : () => _zoomCover(context, d.title, d.cover),
+            child: SizedBox(
+              width: 110,
+              height: 160,
+              child: CoverBox(name: d.title, url: d.cover),
+            ),
           ),
           const SizedBox(width: 14),
           Expanded(
