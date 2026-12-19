@@ -19,7 +19,8 @@ class KoleksiPage extends StatefulWidget {
   State<KoleksiPage> createState() => _KoleksiPageState();
 }
 
-class _KoleksiPageState extends State<KoleksiPage> {
+class _KoleksiPageState extends State<KoleksiPage>
+    with SingleTickerProviderStateMixin {
   static const _tabs = {'anime': 'Anime', 'manga': 'Manga/Hwa/Hua'};
   static const _sorts = {
     'baru': 'Terakhir ditambahkan',
@@ -34,25 +35,45 @@ class _KoleksiPageState extends State<KoleksiPage> {
   String _q = '';
   String _sort = 'baru';
   int _seenGenre = 0;
+  late final TabController _tc;
 
   @override
   void initState() {
     super.initState();
     _seenGenre = widget.store.genreSeq;
+    final i = _tabs.keys.toList().indexOf(widget.store.cat);
+    _tc = TabController(
+      length: _tabs.length,
+      vsync: this,
+      initialIndex: i < 0 ? 0 : i,
+    );
+    _tc.addListener(_onTab);
     widget.store.addListener(_onStore);
   }
 
   @override
   void dispose() {
     widget.store.removeListener(_onStore);
+    _tc.dispose();
     _field.dispose();
     super.dispose();
+  }
+
+  // geser ke samping = ganti tab (Anime <-> Manga/Hwa/Hua)
+  void _onTab() {
+    final k = _tabs.keys.elementAt(_tc.index);
+    if (k == widget.store.cat) return;
+    setState(_sel.clear);
+    widget.store.setCat(k);
   }
 
   // genre diklik dari halaman detail -> masuk ke kolom cari
   void _onStore() {
     final s = widget.store;
-    if (s.genreSeq == _seenGenre || !mounted) return;
+    if (!mounted) return;
+    final ti = _tabs.keys.toList().indexOf(s.cat);
+    if (ti >= 0 && ti != _tc.index) _tc.animateTo(ti);
+    if (s.genreSeq == _seenGenre) return;
     _seenGenre = s.genreSeq;
     setState(() {
       _searching = true;
@@ -247,6 +268,7 @@ class _KoleksiPageState extends State<KoleksiPage> {
             _header(context),
             if (store.refreshing) const LinearProgressIndicator(minHeight: 2),
             TabBar(
+              controller: _tc,
               isScrollable: true,
               tabAlignment: TabAlignment.start,
               tabs: [for (final label in _tabs.values) Tab(text: label)],
@@ -257,7 +279,7 @@ class _KoleksiPageState extends State<KoleksiPage> {
             ),
             Expanded(
               child: TabBarView(
-                physics: const NeverScrollableScrollPhysics(),
+                controller: _tc,
                 children: [
                   for (final key in _tabs.keys)
                     Builder(
