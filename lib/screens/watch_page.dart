@@ -86,6 +86,7 @@ class _WatchPageState extends State<WatchPage> {
                         embedded: true,
                         title: s.title,
                         url: s.streamUrl,
+                        referer: s.referer,
                         aid: a.aid,
                         epNo: _ep,
                         animeTitle: a.title,
