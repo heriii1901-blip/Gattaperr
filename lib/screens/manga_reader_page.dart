@@ -54,8 +54,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     final gen = ++_gen;
     final c = _ch;
     final rs = ReadStore.instance;
-    final st = rs.of(widget.manga.id);
-    final resume = (st != null && st.lastId == c.id) ? st.page : 0;
+    final resume = rs.resumePage(widget.manga.id, c.id);
     rs.open(widget.manga, c);
     _marked = false;
     setState(() {
