@@ -58,7 +58,7 @@ class SearchResults extends StatelessWidget {
             ),
           );
 
-    if (type == 'anime') {
+    if (type == 'anime' || type == 'manga') {
       return ListView(
         padding: pad,
         children: [
@@ -164,7 +164,7 @@ class _Skeleton extends StatelessWidget {
         ),
       ),
     );
-    if (type == 'anime') {
+    if (type == 'anime' || type == 'manga') {
       return GridView.builder(
         padding: pad,
         physics: const NeverScrollableScrollPhysics(),
