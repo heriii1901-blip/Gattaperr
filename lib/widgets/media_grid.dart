@@ -38,6 +38,7 @@ class MediaGrid extends StatelessWidget {
   final String type;
   final List<CollectionItem> list;
   final void Function(int aid)? onOpen;
+  final void Function(String mid)? onOpenManga;
   final Set<int> selected; // id item yang lagi dipilih (mode seleksi)
   final void Function(CollectionItem)? onSelect;
   final int cols; // kolom per baris (0 = otomatis)
@@ -46,6 +47,7 @@ class MediaGrid extends StatelessWidget {
     required this.type,
     required this.list,
     this.onOpen,
+    this.onOpenManga,
     this.selected = const {},
     this.onSelect,
     this.cols = 0,
@@ -78,6 +80,8 @@ class MediaGrid extends StatelessWidget {
             // lagi mode seleksi: tap = pilih/batal pilih; tahan lama = mulai seleksi
             onTap: selected.isNotEmpty
                 ? () => onSelect?.call(d)
+                : d.t == 'manga'
+                ? (d.mid == null ? null : () => onOpenManga?.call(d.mid!))
                 : (aid == null ? null : () => onOpen?.call(aid)),
             onLongPress: onSelect == null ? null : () => onSelect!(d),
           );
