@@ -223,8 +223,8 @@ Future<Map<String, List<String>>> anilistFilterSections() async {
 }
 
 const _findQuery = r'''
-query ($q: String, $genres: [String], $tags: [String], $sort: [MediaSort], $n: Int) {
-  Page(perPage: $n) {
+query ($q: String, $genres: [String], $tags: [String], $sort: [MediaSort], $p: Int, $n: Int) {
+  Page(page: $p, perPage: $n) {
     media(search: $q, genre_in: $genres, tag_in: $tags, type: ANIME, isAdult: false, sort: $sort) {
       id idMal
       title { romaji english }
@@ -234,12 +234,16 @@ query ($q: String, $genres: [String], $tags: [String], $sort: [MediaSort], $n: I
   }
 }''';
 
+/// Jumlah hasil per halaman di pencarian filter (AniList maksimal 50).
+const kFindPage = 50;
+
 /// Cari anime lewat judul dan/atau genre, dengan urutan pilihan.
-/// sort: match | popular | score | newest
+/// sort: match | popular | score | newest. page mulai dari 1.
 Future<List<SearchItem>> anilistFind(
   String q, {
   List<String> genres = const [],
   String sort = 'match',
+  int page = 1,
 }) async {
   final hasQ = q.trim().isNotEmpty;
   const sorts = {
@@ -255,7 +259,8 @@ Future<List<SearchItem>> anilistFind(
     'genres': gs.isEmpty ? null : gs,
     'tags': tg.isEmpty ? null : tg,
     'sort': [s],
-    'n': 24,
+    'p': page,
+    'n': kFindPage,
   });
   final media = (d['Page']['media'] as List).cast<Map<String, dynamic>>();
   return media.map((m) {
