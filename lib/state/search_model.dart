@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/media_models.dart';
 import '../data/models.dart';
+import '../services/prefetch.dart';
 import '../services/sources/anilist.dart';
 import '../services/sources/index.dart';
 import '../services/sources/manga/hub.dart';
@@ -116,6 +117,7 @@ class SearchModel extends ChangeNotifier {
       f
           .then((r) {
             if (id != _run) return;
+            prefetchCovers(r.items.map((e) => e.cover));
             if (paged(k)) {
               _args[k] = (q: q, g: g, s: s, site: mangaSite);
               _next[k] = 2;
@@ -157,6 +159,7 @@ class SearchModel extends ChangeNotifier {
         for (final it in l)
           if (seen.add(it.id)) it,
       ];
+      prefetchCovers(l.map((e) => e.cover));
       _next[k] = n + 1;
       res = {
         ...res,
