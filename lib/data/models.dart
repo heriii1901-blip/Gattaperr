@@ -115,14 +115,19 @@ class CollectionItem {
 
 /// Satu baris di menu Terbaru: episode baru dari anime di Koleksi.
 class UpdateEntry {
-  final int aid;
+  final int aid; // 0 kalau dari manga
+  final String? mid; // id manga, cuma buat manga
+  final String? ch; // label chapter baru, cuma buat manga
+  String get label => mid != null ? (ch ?? 'Chapter baru') : 'Episode $ep';
   final String title;
   final String? cover;
   final int ep;
   final int ts;
 
   const UpdateEntry({
-    required this.aid,
+    this.aid = 0,
+    this.mid,
+    this.ch,
     required this.title,
     this.cover,
     required this.ep,
@@ -131,6 +136,8 @@ class UpdateEntry {
 
   Map<String, dynamic> toJson() => {
     'aid': aid,
+    'mid': mid,
+    'ch': ch,
     'title': title,
     'cover': cover,
     'ep': ep,
@@ -138,7 +145,9 @@ class UpdateEntry {
   };
 
   factory UpdateEntry.fromJson(Map<String, dynamic> j) => UpdateEntry(
-    aid: (j['aid'] as num).toInt(),
+    aid: (j['aid'] as num?)?.toInt() ?? 0,
+    mid: j['mid'] as String?,
+    ch: j['ch'] as String?,
     title: j['title'] as String,
     cover: j['cover'] as String?,
     ep: (j['ep'] as num).toInt(),
