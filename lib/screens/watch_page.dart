@@ -65,25 +65,30 @@ class _WatchPageState extends State<WatchPage> {
   );
 
   void _servers(OtakuStream s) {
-    if (s.mirrors.length < 2) {
-      _say('Belum ada server lain. Tunggu sebentar lalu coba lagi.');
-      return;
-    }
+    // situs yang gagal ikut ditampilkan beserta alasannya
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (_) => ListView(
         children: [
           for (final m in s.mirrors)
-            ListTile(
-              leading: const Icon(Icons.dns_rounded),
-              title: Text(m['name'] ?? 'Server'),
-              selected: (_override ?? s.streamUrl) == m['url'],
-              onTap: () {
-                Navigator.pop(context);
-                setState(() => _override = m['url']);
-              },
-            ),
+            if ((m['url'] ?? '').isNotEmpty)
+              ListTile(
+                leading: const Icon(Icons.dns_rounded),
+                title: Text(m['name'] ?? 'Server'),
+                selected: (_override ?? s.streamUrl) == m['url'],
+                onTap: () {
+                  Navigator.pop(context);
+                  setState(() => _override = m['url']);
+                },
+              )
+            else
+              ListTile(
+                enabled: false,
+                leading: const Icon(Icons.error_outline_rounded),
+                title: Text('${m['name']} gagal'),
+                subtitle: Text(m['error'] ?? ''),
+              ),
         ],
       ),
     );
