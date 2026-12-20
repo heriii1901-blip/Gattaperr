@@ -13,11 +13,13 @@ class OtakuStream {
 
   /// Alamat situs asal, dikirim sebagai Referer supaya host video tidak kasih 403
   final String referer;
+  final List<Map<String, String>> mirrors;
   const OtakuStream(
     this.title,
     this.streamUrl,
     this.download, [
     this.referer = '',
+    this.mirrors = const [],
   ]);
 }
 
@@ -234,6 +236,12 @@ Future<OtakuStream> _streamFrom(
     link,
     Map<String, dynamic>.from((ep['download'] as Map?) ?? {}),
     site.base,
+    [
+      for (final m in (ep['mirrors'] as List? ?? const []))
+        {'name': '${site.name} - ${m['name']}', 'url': '${m['url']}'},
+      if ((ep['mirrors'] as List? ?? const []).isEmpty)
+        {'name': site.name, 'url': link},
+    ],
   );
 }
 
@@ -264,7 +272,19 @@ Future<OtakuStream> otakudesuStream(AnimeDetailData a, int epNo) async {
               return null;
             },
           );
-    if (s != null) return s;
+    if (s != null) {
+      // situs lain yang selesai belakangan ikut masuk daftar Server, tanpa menunda video
+      for (var j = 0; j < runs.length; j++) {
+        if (j == i) continue;
+        runs[j].then((o) {
+          if (o == null) return;
+          for (final m in o.mirrors) {
+            if (!s.mirrors.any((x) => x['url'] == m['url'])) s.mirrors.add(m);
+          }
+        });
+      }
+      return s;
+    }
   }
   throw Exception(
     'Episode $epNo tidak ketemu di semua sumber\n${errors.where((e) => e.isNotEmpty).join('\n')}',
