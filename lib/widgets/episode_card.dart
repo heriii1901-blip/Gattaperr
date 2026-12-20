@@ -21,7 +21,7 @@ class EpisodeCard extends StatelessWidget {
     final w = WatchStore.instance.get(aid, ep.no);
     final done = w?.done ?? false;
     // redup begitu sudah ditonton sedikit pun
-    final started = done || (w != null && w.progress > 0);
+    final started = done || (w?.seen ?? false) || (w != null && w.progress > 0);
     final shown = done ? 1.0 : (w?.progress ?? 0.0);
     final sub = [
       if (ep.filler) 'Filler',
@@ -53,7 +53,7 @@ class EpisodeCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Episode ${ep.no}',
+                        'Eps ${ep.no}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -77,7 +77,7 @@ class EpisodeCard extends StatelessWidget {
                 ),
               ),
             ),
-            if (started)
+            if (started && shown > 0)
               LinearProgressIndicator(
                 value: shown,
                 minHeight: 5,
