@@ -5,6 +5,7 @@ import '../state/app_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'anime_detail_page.dart';
+import 'manga_detail_page.dart';
 
 /// Menu Terbaru: episode baru dari anime di Koleksi.
 /// Diisi tiap kali Koleksi di-refresh (tarik ke bawah di Koleksi, atau tarik di sini).
@@ -26,6 +27,21 @@ class TerbaruPage extends StatelessWidget {
     ),
   );
 
+  void _openManga(BuildContext context, String mid) =>
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (ctx) => Scaffold(
+            body: SafeArea(
+              child: MangaDetailPage(
+                mid: mid,
+                store: store,
+                onBack: () => Navigator.of(ctx).pop(),
+              ),
+            ),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: store,
@@ -44,7 +60,7 @@ class TerbaruPage extends StatelessWidget {
                   Icon(Icons.new_releases_outlined, size: 48, color: g.mu),
                   const SizedBox(height: 12),
                   Text(
-                    'Belum ada episode baru.\nTarik ke bawah buat cek update anime di $kNameKoleksi.',
+                    'Belum ada episode atau chapter baru.\nTarik ke bawah buat cek update anime dan manga di $kNameKoleksi.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: g.mu, height: 1.4),
                   ),
@@ -58,7 +74,9 @@ class TerbaruPage extends StatelessWidget {
                   final u = list[i];
                   return InkWell(
                     borderRadius: BorderRadius.circular(14),
-                    onTap: () => _open(context, u.aid),
+                    onTap: () => u.mid != null
+                        ? _openManga(context, u.mid!)
+                        : _open(context, u.aid),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Row(
@@ -88,7 +106,7 @@ class TerbaruPage extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'Episode ${u.ep} • ${ago(u.ts)}',
+                                  '${u.label} • ${ago(u.ts)}',
                                   style: TextStyle(fontSize: 12, color: g.mu),
                                 ),
                               ],
