@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_shell.dart';
+import 'services/sources/manga/site_prefs.dart';
 import 'state/app_store.dart';
 import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SitePrefs.load();
   final store = await AppStore.load();
   runApp(GattaperApp(store: store));
 }
