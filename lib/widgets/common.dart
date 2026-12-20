@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../services/prefetch.dart';
 import '../services/sources/manga/hub.dart' show coverHeaders;
 import '../theme.dart';
 
@@ -43,6 +44,7 @@ class CoverBox extends StatelessWidget {
             CachedNetworkImage(
               imageUrl: u,
               httpHeaders: coverHeaders(u),
+              cacheManager: kCoverCache,
               fit: BoxFit.cover,
               fadeInDuration: const Duration(milliseconds: 150),
               fadeOutDuration: Duration.zero,
