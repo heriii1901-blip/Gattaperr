@@ -320,6 +320,19 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setThemeMode(ThemeMode m) {
+    themeMode = m;
+    _sp.setString(
+      _kTheme,
+      switch (m) {
+        ThemeMode.light => 'light',
+        ThemeMode.dark => 'dark',
+        _ => 'system',
+      },
+    );
+    notifyListeners();
+  }
+
   void toggleTheme(bool darkNow) {
     themeMode = darkNow ? ThemeMode.light : ThemeMode.dark;
     _sp.setString(_kTheme, darkNow ? 'light' : 'dark');
