@@ -21,7 +21,7 @@ class VoraToon extends MangaSite {
   @override
   String get name => 'VoraToon';
   @override
-  String get base => 'https://voratoon.co';
+  String get defaultBase => 'https://voratoon.co';
 
   Future<_Rsc> _fetch(String url) async {
     final res = await httpGet(url, headers: {'RSC': '1', 'Referer': '$base/'});
