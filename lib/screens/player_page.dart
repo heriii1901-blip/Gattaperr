@@ -34,6 +34,19 @@ String _tracker(int start) => '''
 })();
 ''';
 
+// Paksa iframe dan video mengisi penuh kotak pemutar (tanpa celah hitam)
+const _fit = '''
+(function () {
+  var css = 'html,body{margin:0!important;padding:0!important;width:100%!important;height:100%!important;background:#000!important;overflow:hidden!important}video{width:100%!important;height:100%!important;object-fit:contain!important}';
+  if (window === window.top) {
+    css += 'iframe{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;border:0!important}';
+  }
+  var s = document.createElement('style');
+  s.textContent = css;
+  (document.head || document.documentElement).appendChild(s);
+})();
+''';
+
 class PlayerPage extends StatefulWidget {
   final String title;
   final String url;
@@ -89,6 +102,8 @@ class _PlayerPageState extends State<PlayerPage> {
         title: Text(widget.title, style: const TextStyle(fontSize: 14)),
       ),
       body: SafeArea(
+        top: !widget.embedded,
+        bottom: !widget.embedded,
         child: InAppWebView(
           initialUrlRequest: URLRequest(
             url: WebUri(widget.url),
@@ -99,6 +114,11 @@ class _PlayerPageState extends State<PlayerPage> {
           initialUserScripts: UnmodifiableListView([
             UserScript(
               source: _tracker(_start),
+              injectionTime: UserScriptInjectionTime.AT_DOCUMENT_END,
+              forMainFrameOnly: false,
+            ),
+            UserScript(
+              source: _fit,
               injectionTime: UserScriptInjectionTime.AT_DOCUMENT_END,
               forMainFrameOnly: false,
             ),
