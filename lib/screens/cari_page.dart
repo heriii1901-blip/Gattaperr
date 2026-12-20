@@ -4,15 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../services/sources/anilist.dart' show anilistFilterSections;
-import '../services/sources/mangadex.dart' show mdFilterSections;
-import '../services/sources/otakudesu.dart';
+import '../services/sources/manga_sources.dart';
 import '../state/app_store.dart';
 import '../state/search_model.dart';
 import '../theme.dart';
-import '../widgets/anime_card.dart';
 import '../widgets/cat_pills.dart';
 import '../widgets/common.dart';
-import '../widgets/media_grid.dart' show animeGridDelegate, gridColsMenuItems;
+import '../widgets/media_grid.dart' show gridColsMenuItems;
 import '../widgets/search_results.dart';
 import 'anime_detail_page.dart';
 import 'manga_detail_page.dart';
@@ -54,8 +52,7 @@ class _CariPageState extends State<CariPage> {
   // filter dan urutan disimpan per tab (anime dan manga punya daftar genre sendiri)
   final Map<String, List<String>> _genres = {'anime': [], 'manga': []};
   final Map<String, String> _sorts = {'anime': 'match', 'manga': 'match'};
-  Future<List<OtakuLatest>>? _latest; // anime baru update (tampil pas belum ngetik)
-  String? _opening; // judul yang lagi dicocokin ke AniList
+  String _mangaSite = kMangaSites.first.name; // web sumber manga (dipilih di Filter)
 
   bool get _hasTools => _cat == 'anime' || _cat == 'manga';
   List<String> get _curGenres => _genres[_cat] ?? const [];
@@ -66,22 +63,11 @@ class _CariPageState extends State<CariPage> {
   @override
   void initState() {
     super.initState();
-    _latest = otakudesuLatest();
+    _run(); // langsung isi daftar terbaru anime dan manga
   }
 
-  Future<void> _reloadLatest() async {
-    final f = otakudesuLatest();
-    setState(() {
-      _latest = f;
-    });
-    try {
-      await f;
-    } catch (_) {
-      // errornya ditampilkan FutureBuilder
-    }
-  }
-
-  void _run() => _model.run(_q, genres: _genres, sorts: _sorts);
+  void _run() =>
+      _model.run(_q, genres: _genres, sorts: _sorts, mangaSite: _mangaSite);
 
   void _setGenres(List<String> list) {
     setState(() => _genres[_cat] = list);
@@ -90,101 +76,26 @@ class _CariPageState extends State<CariPage> {
 
   Future<void> _openFilter() async {
     final cat = _cat;
-    final r = await showModalBottomSheet<List<String>>(
+    final r = await showModalBottomSheet<({List<String> genres, String site})>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (_) => _FilterSheet(
         title: cat == 'manga' ? 'Manga/Hwa/Hua' : 'Anime',
-        load: cat == 'manga' ? mdFilterSections : anilistFilterSections,
+        sites: cat == 'manga' ? [for (final s in kMangaSites) s.name] : const [],
+        site: _mangaSite,
+        load: (site) =>
+            cat == 'manga' ? mangaSiteOf(site).filters() : anilistFilterSections(),
         selected: _genres[cat] ?? const [],
       ),
     );
-    if (r != null && mounted) _setGenres(r);
+    if (r == null || !mounted) return;
+    setState(() {
+      if (cat == 'manga') _mangaSite = r.site;
+      _genres[cat] = r.genres;
+    });
+    _run();
   }
-
-  // klik anime di daftar baru update -> cocokin ke AniList -> buka detail
-  Future<void> _openLatest(OtakuLatest it) async {
-    if (_opening != null) return;
-    setState(() => _opening = it.title);
-    int? aid;
-    try {
-      aid = await otakudesuToAid(it.title);
-    } catch (_) {
-      aid = null;
-    }
-    if (!mounted) return;
-    setState(() => _opening = null);
-    if (aid != null) {
-      widget.store.setCariView(aid);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Anime ini nggak ketemu di AniList')),
-      );
-    }
-  }
-
-  Widget _latestView(GColors g) => FutureBuilder<List<OtakuLatest>>(
-    future: _latest,
-    builder: (context, snap) {
-      if (snap.connectionState != ConnectionState.done) {
-        return const Center(child: CircularProgressIndicator());
-      }
-      final list = snap.data;
-      if (snap.hasError || list == null || list.isEmpty) {
-        return Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Gagal memuat anime terbaru.\nPastikan scraper lagi jalan.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: g.mu),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton(
-                onPressed: _reloadLatest,
-                child: const Text('Coba lagi'),
-              ),
-            ],
-          ),
-        );
-      }
-      return RefreshIndicator(
-        onRefresh: _reloadLatest,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(14, 4, 14, kNavSpace),
-          children: [
-            if (_opening != null) const LinearProgressIndicator(minHeight: 2),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10, top: 4),
-              child: Text(
-                'Baru update',
-                style: TextStyle(
-                  color: g.tx,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 16,
-                ),
-              ),
-            ),
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: animeGridDelegate(widget.store.gridCari),
-              itemCount: list.length,
-              itemBuilder: (_, i) => AnimeCard(
-                title: list[i].title,
-                cover: list[i].thumb,
-                badge: list[i].episode,
-                onTap: () => _openLatest(list[i]),
-              ),
-            ),
-          ],
-        ),
-      );
-    },
-  );
 
   @override
   void dispose() {
@@ -228,7 +139,7 @@ class _CariPageState extends State<CariPage> {
 
   void _onMore(String v) {
     if (v == 'reload') {
-      _reloadLatest();
+      _run();
     } else if (v == 'clear') {
       setState(() {
         _genres[_cat] = [];
@@ -303,11 +214,10 @@ class _CariPageState extends State<CariPage> {
           const PopupMenuDivider(),
           ...gridColsMenuItems(widget.store.gridCari),
           const PopupMenuDivider(),
-          if (_cat == 'anime')
-            const PopupMenuItem<String>(
-              value: 'reload',
-              child: Text('Muat ulang Baru update'),
-            ),
+          const PopupMenuItem<String>(
+            value: 'reload',
+            child: Text('Muat ulang daftar terbaru'),
+          ),
           PopupMenuItem<String>(
             value: 'clear',
             enabled: _filteringOf(_cat),
@@ -340,8 +250,9 @@ class _CariPageState extends State<CariPage> {
                   .where((k) => k.key != _cat && res[k.key]!.items.isNotEmpty)
                   .toList()
             : <Cat>[];
-        // belum ada yang dicari: anime tampil "Baru update", tab lain tampil petunjuk
-        final blank = _q.isEmpty && !_filteringOf(_cat);
+        // belum ada yang dicari: anime dan manga langsung tampil daftar terbaru,
+        // jadi petunjuk "Ketik untuk mencari" cuma buat Video dan Foto
+        final blank = _q.isEmpty && !_hasTools;
 
         return Column(
           children: [
@@ -444,14 +355,12 @@ class _CariPageState extends State<CariPage> {
               ),
             Expanded(
               child: blank
-                  ? (_cat == 'anime'
-                        ? _latestView(g)
-                        : Center(
-                            child: Text(
-                              'Ketik untuk mencari.',
-                              style: TextStyle(color: g.mu),
-                            ),
-                          ))
+                  ? Center(
+                      child: Text(
+                        'Ketik untuk mencari.',
+                        style: TextStyle(color: g.mu),
+                      ),
+                    )
                   : SearchResults(
                       type: _cat,
                       state: cur,
@@ -476,10 +385,14 @@ class _CariPageState extends State<CariPage> {
 /// Lembar Filter (muncul dari bawah): daftar genre per kelompok + kolom cari genre.
 class _FilterSheet extends StatefulWidget {
   final String title;
-  final Future<Map<String, List<String>>> Function() load;
+  final List<String> sites; // pilihan web sumber (kosong = bagian Sumber disembunyikan)
+  final String site;
+  final Future<Map<String, List<String>>> Function(String site) load;
   final List<String> selected;
   const _FilterSheet({
     required this.title,
+    required this.sites,
+    required this.site,
     required this.load,
     required this.selected,
   });
@@ -490,7 +403,8 @@ class _FilterSheet extends StatefulWidget {
 
 class _FilterSheetState extends State<_FilterSheet> {
   late final Set<String> _sel = {...widget.selected};
-  late Future<Map<String, List<String>>> _f = widget.load();
+  late String _site = widget.site;
+  late Future<Map<String, List<String>>> _f = widget.load(_site);
   String _find = '';
 
   List<Widget> _section(GColors g, String name, List<String> list) {
@@ -549,6 +463,38 @@ class _FilterSheetState extends State<_FilterSheet> {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
+                if (widget.sites.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Sumber',
+                    style: TextStyle(
+                      color: g.mu,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    children: [
+                      for (final x in widget.sites)
+                        ChoiceChip(
+                          label: Text(x),
+                          selected: _site == x,
+                          onSelected: (_) {
+                            if (_site == x) return;
+                            // tiap web punya daftar genre sendiri: pilihan lama dikosongkan
+                            setState(() {
+                              _site = x;
+                              _sel.clear();
+                              _f = widget.load(x);
+                            });
+                          },
+                        ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 10),
                 TextField(
                   onChanged: (v) => setState(() => _find = v.trim().toLowerCase()),
@@ -585,7 +531,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                               const SizedBox(height: 10),
                               OutlinedButton(
                                 onPressed: () =>
-                                    setState(() => _f = widget.load()),
+                                    setState(() => _f = widget.load(_site)),
                                 child: const Text('Coba lagi'),
                               ),
                             ],
@@ -620,7 +566,10 @@ class _FilterSheetState extends State<_FilterSheet> {
                     ),
                     const Spacer(),
                     FilledButton(
-                      onPressed: () => Navigator.pop(context, _sel.toList()),
+                      onPressed: () => Navigator.pop(context, (
+                        genres: _sel.toList(),
+                        site: _site,
+                      )),
                       child: Text(
                         _sel.isEmpty ? 'Terapkan' : 'Terapkan (${_sel.length})',
                       ),
