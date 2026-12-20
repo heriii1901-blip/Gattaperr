@@ -1,5 +1,6 @@
 import '../data/media_models.dart';
 import 'cache.dart';
+import 'disk_cache.dart';
 import 'sources/anilist.dart';
 import 'sources/jikan.dart';
 
@@ -13,13 +14,53 @@ List<EpisodeItem> _numbered(AnimeDetailData d) {
   return List.generate(total < 0 ? 0 : total, (i) => EpisodeItem(no: i + 1));
 }
 
+// Jikan lewat cache disk: buka ulang anime yang sama nggak nunggu Jikan lagi.
+// Yang masih tayang cache-nya pendek (ada episode baru), yang sudah tamat panjang.
+Future<EpisodePage> _jikanCached(AnimeDetailData d, int mal, int page) async {
+  final key = 'jikan:$mal:$page';
+  final ttl = d.nextEp != null
+      ? const Duration(hours: 2)
+      : const Duration(days: 7);
+  final hit = await DiskCache.get(key, ttl);
+  if (hit is Map) {
+    try {
+      return EpisodePage(
+        [
+          for (final e in (hit['items'] as List))
+            EpisodeItem(
+              no: (e['no'] as num).toInt(),
+              title: '${e['title']}',
+              aired: '${e['aired']}',
+              filler: e['filler'] == true,
+            ),
+        ],
+        hit['next'] == true,
+        'Jikan',
+      );
+    } catch (_) {
+      // cache rusak -> ambil ulang
+    }
+  }
+  final r = await jikanEpisodes(mal, page);
+  if (r.items.isNotEmpty) {
+    await DiskCache.put(key, {
+      'next': r.hasNext,
+      'items': [
+        for (final e in r.items)
+          {'no': e.no, 'title': e.title, 'aired': e.aired, 'filler': e.filler},
+      ],
+    });
+  }
+  return r;
+}
+
 /// Daftar episode: Jikan dulu (ada judul + tanggal), kalau gagal jatuh ke daftar bernomor.
 /// Nggak pernah throw, jadi halaman detail tetap tampil walau sumber episode bermasalah.
 Future<EpisodePage> getEpisodes(AnimeDetailData d, [int page = 1]) async {
   final mal = d.malId;
   if (mal != null) {
     try {
-      final r = await cached('eps:$mal:$page', () => jikanEpisodes(mal, page));
+      final r = await cached('eps:$mal:$page', () => _jikanCached(d, mal, page));
       if (r.items.isNotEmpty) return r;
     } catch (_) {
       // lanjut ke cadangan
