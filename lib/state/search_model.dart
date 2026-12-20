@@ -4,7 +4,8 @@ import '../data/media_models.dart';
 import '../data/models.dart';
 import '../services/sources/anilist.dart';
 import '../services/sources/index.dart';
-import '../services/sources/mangadex.dart' show mdFind, kMdFindPage;
+import '../services/sources/manga_sources.dart';
+import '../services/sources/mangadex.dart' show kMdFindPage;
 
 enum SearchStatus { idle, loading, done, error }
 
@@ -31,7 +32,8 @@ class SearchModel extends ChangeNotifier {
   bool _dead = false;
 
   // Kata kunci, genre, dan urutan terakhir per tab, dipakai buat "muat lebih banyak"
-  final Map<String, ({String q, List<String> g, String s})> _args = {};
+  final Map<String, ({String q, List<String> g, String s, String site})> _args =
+      {};
   final Map<String, int> _next = {}; // nomor halaman berikutnya (mulai dari 2)
 
   static Map<String, CatState> _fresh(SearchStatus s) => {
@@ -50,14 +52,23 @@ class SearchModel extends ChangeNotifier {
     List<String> g,
     String s,
     int n,
-  ) => k == 'anime'
-      ? anilistFind(q, genres: g, sort: s, page: n)
-      : mdFind(q, tags: g, sort: s, offset: (n - 1) * kMdFindPage);
+    String site,
+  ) {
+    // belum ngetik dan belum pakai filter/urutan = daftar terbaru
+    final feed = q.trim().isEmpty && g.isEmpty && s == 'match';
+    if (k == 'anime') {
+      return feed
+          ? anilistAiring(page: n)
+          : anilistFind(q, genres: g, sort: s, page: n);
+    }
+    return mangaSiteOf(site).find(q, g, feed ? 'newest' : s, n);
+  }
 
   void run(
     String q, {
     Map<String, List<String>> genres = const {},
     Map<String, String> sorts = const {},
+    String mangaSite = '',
   }) {
     final id = ++_run; // hasil dari pencarian lama diabaikan
     _args.clear();
@@ -65,19 +76,16 @@ class SearchModel extends ChangeNotifier {
     bool special(String k) =>
         (genres[k] ?? const <String>[]).isNotEmpty ||
         (sorts[k] ?? 'match') != 'match';
-    // hanya anime dan manga yang punya pencarian berhalaman (filter / urutan)
-    bool paged(String k) => (k == 'anime' || k == 'manga') && special(k);
+    // Manga selalu berhalaman (ikut web sumber yang dipilih). Anime berhalaman kalau
+    // lagi pakai filter/urutan atau belum ngetik (isinya daftar anime yang lagi tayang).
+    bool paged(String k) =>
+        k == 'manga' || (k == 'anime' && (q.isEmpty || special(k)));
 
-    if (q.isEmpty && !kCats.any((c) => special(c.key))) {
-      res = _fresh(SearchStatus.idle);
-      _notify();
-      return;
-    }
-    // tanpa kata kunci, cuma tab yang punya filter/urutan yang jalan
+    // tanpa kata kunci, anime dan manga langsung isi daftar terbaru; video dan foto diam
     res = {
       for (final c in kCats)
         c.key: CatState(
-          (q.isEmpty && !special(c.key))
+          (q.isEmpty && !paged(c.key))
               ? SearchStatus.idle
               : SearchStatus.loading,
         ),
@@ -85,17 +93,17 @@ class SearchModel extends ChangeNotifier {
     _notify();
     for (final c in kCats) {
       final k = c.key;
-      if (q.isEmpty && !special(k)) continue;
+      if (q.isEmpty && !paged(k)) continue;
       final g = genres[k] ?? const <String>[];
       final s = sorts[k] ?? 'match';
       final Future<SearchResult> f = paged(k)
-          ? _page(k, q, g, s, 1).then((l) => SearchResult(l, const []))
+          ? _page(k, q, g, s, 1, mangaSite).then((l) => SearchResult(l, const []))
           : searchCategory(k, q);
       f
           .then((r) {
             if (id != _run) return;
             if (paged(k)) {
-              _args[k] = (q: q, g: g, s: s);
+              _args[k] = (q: q, g: g, s: s, site: mangaSite);
               _next[k] = 2;
             }
             res = {
@@ -127,7 +135,7 @@ class SearchModel extends ChangeNotifier {
     res = {...res, k: CatState(cur.status, cur.items, cur.failed, true, true)};
     _notify();
     try {
-      final l = await _page(k, a.q, a.g, a.s, n);
+      final l = await _page(k, a.q, a.g, a.s, n, a.site);
       if (id != _run) return;
       final seen = {for (final it in cur.items) it.id};
       final items = [
