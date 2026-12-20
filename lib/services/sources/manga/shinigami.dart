@@ -12,8 +12,8 @@ class Shinigami extends MangaSite {
   @override
   String get name => 'Shinigami';
   @override
-  String get base => 'https://s1.shinigami.mx';
-
+  String get defaultBase => 'https://s1.shinigami.mx';
+  
   static const _api = 'https://api.shinigami.io';
   static const _h = {'Accept': 'application/json', 'DNT': '1', 'Sec-GPC': '1'};
 
