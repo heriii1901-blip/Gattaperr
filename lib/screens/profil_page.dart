@@ -54,17 +54,32 @@ class ProfilPage extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           _Menu('Pengaturan', onTap: () => _soon(context)),
-          _Menu(
-            'Tema (terang/gelap)',
-            onTap: () => store.toggleTheme(
-              Theme.of(context).brightness == Brightness.dark,
-            ),
-          ),
+          _Menu('Tampilan', onTap: () => _tampilan(context)),
           _Menu('Backup & Restore', onTap: () => _backupSheet(context)),
           _Menu('Tentang', onTap: () => _soon(context)),
         ],
       );
     },
+  );
+
+  // ---------- tampilan: layar ngambang berisi tema + kolom per baris ----------
+  Future<void> _tampilan(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (ctx) => Dialog(
+      backgroundColor: GColors.of(ctx).sf,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 380), // bentuk berdiri
+        child: ListenableBuilder(
+          listenable: store,
+          builder: (ctx, _) => _TampilanBody(
+            store: store,
+            onClose: () => Navigator.pop(ctx),
+          ),
+        ),
+      ),
+    ),
   );
 
   // ---------- edit profil ----------
@@ -351,6 +366,108 @@ class _Menu extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Isi layar "Tampilan": pilihan tema + slider kolom per baris (Koleksi dan Cari).
+class _TampilanBody extends StatelessWidget {
+  final AppStore store;
+  final VoidCallback onClose;
+  const _TampilanBody({required this.store, required this.onClose});
+
+  Widget _label(GColors g, String t, [String? right]) => Padding(
+    padding: const EdgeInsets.only(top: 18, bottom: 6),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            t,
+            style: TextStyle(
+              color: g.mu,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        if (right != null)
+          Text(
+            right,
+            style: TextStyle(
+              color: g.ac,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+      ],
+    ),
+  );
+
+  // garis progress ala Tachiyomi: geser untuk pilih 2 sampai 5 kolom
+  Widget _cols(GColors g, String title, int cols, void Function(int) onSet) =>
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _label(g, title, cols == 0 ? 'Otomatis' : '$cols'),
+          Slider(
+            min: 2,
+            max: 5,
+            divisions: 3,
+            value: (cols == 0 ? 3 : cols.clamp(2, 5)).toDouble(),
+            onChanged: (v) {
+              if (v.round() != cols) onSet(v.round());
+            },
+          ),
+        ],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final g = GColors.of(context);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Tampilan',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          _label(g, 'Tema'),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<ThemeMode>(
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: ThemeMode.system, label: Text('Sistem')),
+                ButtonSegment(value: ThemeMode.light, label: Text('Terang')),
+                ButtonSegment(value: ThemeMode.dark, label: Text('Gelap')),
+              ],
+              selected: {store.themeMode},
+              onSelectionChanged: (s) => store.setThemeMode(s.first),
+            ),
+          ),
+          _cols(
+            g,
+            'Kolom per baris: Koleksi',
+            store.gridKoleksi,
+            (n) => store.setGridCols('koleksi', n),
+          ),
+          _cols(
+            g,
+            'Kolom per baris: Cari',
+            store.gridCari,
+            (n) => store.setGridCols('cari', n),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(onPressed: onClose, child: const Text('Tutup')),
+          ),
+        ],
       ),
     );
   }
