@@ -3,16 +3,27 @@ import 'package:material_ui/material_ui.dart';
 import '../theme.dart';
 
 /// Bar atas halaman detail (anime dan manga): tombol ← menempel di atas dan tidak
-/// ikut hilang saat scroll, judul di sampingnya, titik tiga di kanan.
+/// ikut hilang saat scroll. Judul di bar disembunyikan selama judul di halaman
+/// masih kelihatan, lalu muncul pelan (fade) begitu judul di halaman mulai
+/// tergeser ke bawah bar. Naik lagi ke atas, judul di bar ikut memudar hilang.
 class DetailBar extends StatelessWidget {
   final String title;
+  final ScrollController controller; // controller dari CustomScrollView halaman ini
   final VoidCallback onBack;
   final VoidCallback onRefresh;
+
+  /// Jarak scroll (piksel) tempat judul mulai muncul dan sudah penuh.
+  /// Kalau muncul terlalu cepat/lambat, geser dua angka ini.
+  final double fadeFrom;
+  final double fadeTo;
   const DetailBar({
     super.key,
     required this.title,
+    required this.controller,
     required this.onBack,
     required this.onRefresh,
+    this.fadeFrom = 10,
+    this.fadeTo = 50,
   });
 
   @override
@@ -31,14 +42,22 @@ class DetailBar extends StatelessWidget {
         onPressed: onBack,
       ),
       titleSpacing: 0,
-      title: Text(
-        title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: g.tx,
-          fontSize: 16,
-          fontWeight: FontWeight.w800,
+      title: AnimatedBuilder(
+        animation: controller,
+        builder: (_, child) {
+          final off = controller.hasClients ? controller.offset : 0.0;
+          final t = ((off - fadeFrom) / (fadeTo - fadeFrom)).clamp(0.0, 1.0);
+          return Opacity(opacity: t, child: child);
+        },
+        child: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: g.tx,
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
         ),
       ),
       actions: [
