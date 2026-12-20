@@ -122,6 +122,7 @@ class AnimeDetailPage extends StatefulWidget {
 }
 
 class _AnimeDetailPageState extends State<AnimeDetailPage> {
+  final _sc = ScrollController();
   AnimeDetailData? _d;
   String _status = 'loading'; // loading | done | error
   List<EpisodeItem> _eps = [];
@@ -147,6 +148,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
   @override
   void dispose() {
     _run++;
+    _sc.dispose();
     super.dispose();
   }
 
@@ -263,8 +265,10 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
               : (d.episodes ?? (d.nextEp != null ? d.nextEp!.episode - 1 : 0));
 
           return CustomScrollView(
+            controller: _sc,
             slivers: [
               DetailBar(
+                controller: _sc,
                 title: d?.title ?? 'Anime',
                 onBack: widget.onBack,
                 onRefresh: _load,
@@ -337,7 +341,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
                           onPressed: _more,
                           child: const Text('Muat lagi'),
                         ),
-                      const SizedBox(height: kNavSpace),
+                      const SizedBox(height: 32),
                     ],
                   ),
                 ),
