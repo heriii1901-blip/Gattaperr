@@ -6,6 +6,7 @@ import 'komikav.dart';
 import 'komiku.dart';
 import 'shinigami.dart';
 import 'site.dart';
+import 'site_prefs.dart';
 import 'voratoon.dart';
 
 export '../mangadex.dart' show kMangaHeaders;
@@ -25,7 +26,8 @@ const kMangaSites = <MangaSite>[
 /// Pilihan sumber buat chip di menu Cari.
 List<({String key, String name})> mangaSourceChoices() => [
   (key: kMangaDexKey, name: 'MangaDex'),
-  for (final s in kMangaSites) (key: s.key, name: s.name),
+  for (final s in kMangaSites)
+    if (SitePrefs.enabled(s.key)) (key: s.key, name: s.name),
 ];
 
 MangaSite? _siteOf(String id) {
