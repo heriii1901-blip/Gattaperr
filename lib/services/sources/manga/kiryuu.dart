@@ -21,7 +21,7 @@ class Kiryuu extends MangaSite {
   @override
   String get name => 'Kiryuu';
   @override
-  String get base => 'https://v8.kiryuu.to';
+  String get defaultBase => 'https://v8.kiryuu.to';
 
   static const _xhr = {'X-Requested-With': 'XMLHttpRequest'};
 
