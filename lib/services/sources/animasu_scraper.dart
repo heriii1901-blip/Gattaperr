@@ -121,11 +121,14 @@ String _iframeSrc(String value) {
 Future<Map<String, dynamic>> animasuEpisode(String epId) async {
   final doc = await _fetch('$kAnimasuBase$epId/');
   var link = '';
+  final mirrors = <Map<String, String>>[];
   for (final o in doc.querySelectorAll('.mirror option')) {
     final v = (o.attributes['value'] ?? '').trim();
     if (v.isEmpty) continue;
-    link = _iframeSrc(v);
-    if (link.isNotEmpty) break;
+    final u = _iframeSrc(v);
+    if (u.isEmpty) continue;
+    mirrors.add({'name': o.text.trim(), 'url': u});
+    if (link.isEmpty) link = u;
   }
   if (link.isEmpty) {
     link = _abs(
@@ -137,6 +140,7 @@ Future<Map<String, dynamic>> animasuEpisode(String epId) async {
   return <String, dynamic>{
     'title': _t(doc.querySelector('h1')),
     'stream_link': link,
+    'mirrors': mirrors,
     'download': <String, dynamic>{},
   };
 }
