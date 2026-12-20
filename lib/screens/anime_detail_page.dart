@@ -170,6 +170,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
         _status = 'done';
         _epsLoading = true;
       });
+      prefetchStream(det); // siapin pencocokan situs tonton di latar belakang
       final r = await getEpisodes(det, 1);
       if (!mounted || token != _run) return;
       setState(() {
