@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/manga_models.dart';
+import '../services/manga_cache.dart';
 import '../services/sources/manga/hub.dart';
 import '../state/app_store.dart';
 import '../state/read_store.dart';
@@ -65,8 +66,33 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
     if (open != _fabOpen) setState(() => _fabOpen = open);
   }
 
-  Future<void> _load() async {
+  /// Tampil dulu dari cache (kalau ada), lalu segarkan dari situs di belakang.
+  /// Detail dan chapter diambil barengan. force = abaikan cache (tombol segarkan).
+  Future<void> _load({bool force = false}) async {
     final id = widget.mid;
+    var hasCache = false;
+    if (!force) {
+      final cm = await MangaCache.detail(id);
+      final cc = await MangaCache.chapters(id);
+      if (!mounted) return;
+      if (cm != null) {
+        hasCache = true;
+        setState(() {
+          _m = cm;
+          _status = 'done';
+          if (cc != null) {
+            _chs = cc;
+            _chLoading = false;
+          }
+        });
+        // cache masih baru: tidak perlu ke situs
+        if (cc != null && await MangaCache.isFresh(id, cm.status)) return;
+      }
+    }
+    await Future.wait([_loadDetail(id, hasCache), _loadChapters(id)]);
+  }
+
+  Future<void> _loadDetail(String id, bool hasCache) async {
     try {
       final m = await mangaDetail(id);
       if (!mounted) return;
@@ -74,11 +100,15 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
         _m = m;
         _status = 'done';
       });
+      MangaCache.saveDetail(id, m);
     } catch (_) {
       if (!mounted) return;
-      setState(() => _status = 'error');
-      return;
+      // ada cache: biarkan tampil, jangan diganti layar error
+      if (!hasCache) setState(() => _status = 'error');
     }
+  }
+
+  Future<void> _loadChapters(String id) async {
     try {
       final c = await mangaChapters(id);
       if (!mounted) return;
@@ -86,18 +116,18 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
         _chs = c;
         _chLoading = false;
       });
+      MangaCache.saveChapters(id, c);
     } catch (_) {
       if (!mounted) return;
-      setState(() => _chLoading = false);
+      setState(() => _chLoading = false); // chapter cache lama tetap tampil
     }
   }
-
   void _refresh() {
     setState(() {
       _status = 'loading';
       _chLoading = true;
     });
-    _load();
+    _load(force: true);
   }
 
   void _read(int i) {
