@@ -2,7 +2,7 @@ import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
 import '../data/manga_models.dart';
-import '../services/sources/mangadex.dart';
+import '../services/sources/manga/hub.dart';
 import '../state/app_store.dart';
 import '../state/read_store.dart';
 import '../theme.dart';
@@ -68,7 +68,7 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
   Future<void> _load() async {
     final id = widget.mid;
     try {
-      final m = await mdDetail(id);
+      final m = await mangaDetail(id);
       if (!mounted) return;
       setState(() {
         _m = m;
@@ -80,7 +80,7 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
       return;
     }
     try {
-      final c = await mdChapters(id);
+      final c = await mangaChapters(id);
       if (!mounted) return;
       setState(() {
         _chs = c;
@@ -398,9 +398,9 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
           ),
         ),
         OutlinedButton.icon(
-          onPressed: () => openUrl('https://mangadex.org/title/${m.id}'),
+          onPressed: () => openUrl(mangaWebUrl(m.id)),
           icon: const Icon(Icons.open_in_new_rounded, size: 18),
-          label: const Text('MangaDex'),
+          label: Text(mangaSiteName(m.id)),
           style: OutlinedButton.styleFrom(
             foregroundColor: g.tx,
             side: BorderSide(color: g.ln),
