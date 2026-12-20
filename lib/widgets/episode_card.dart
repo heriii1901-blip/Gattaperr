@@ -45,7 +45,7 @@ class EpisodeCard extends StatelessWidget {
           children: [
             Expanded(
               child: Opacity(
-                opacity: started ? 0.5 : 1,
+                opacity: 1, // redup lewat warna teks, bukan transparansi
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: Column(
@@ -57,7 +57,7 @@ class EpisodeCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: g.ac,
+                          color: started ? g.dis : g.tx,
                           fontSize: 12.5,
                           fontWeight: FontWeight.w800,
                         ),
@@ -67,7 +67,10 @@ class EpisodeCard extends StatelessWidget {
                           sub,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: g.tx, fontSize: 11),
+                          style: TextStyle(
+                            color: started ? g.dis : g.mu,
+                            fontSize: 11,
+                          ),
                         ),
                     ],
                   ),
