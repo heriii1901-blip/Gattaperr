@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../services/sources/anilist.dart' show anilistFilterSections;
-import '../services/sources/manga_sources.dart';
+import '../services/sources/manga/hub.dart';
+import '../services/sources/mangadex.dart' show mdFilterSections;
 import '../state/app_store.dart';
 import '../state/search_model.dart';
 import '../theme.dart';
@@ -52,7 +53,7 @@ class _CariPageState extends State<CariPage> {
   // filter dan urutan disimpan per tab (anime dan manga punya daftar genre sendiri)
   final Map<String, List<String>> _genres = {'anime': [], 'manga': []};
   final Map<String, String> _sorts = {'anime': 'match', 'manga': 'match'};
-  String _mangaSite = kMangaSites.first.name; // web sumber manga (dipilih di Filter)
+  String _mangaSite = kMangaDexKey; // web sumber manga (dipilih di Filter)
 
   bool get _hasTools => _cat == 'anime' || _cat == 'manga';
   List<String> get _curGenres => _genres[_cat] ?? const [];
@@ -82,10 +83,13 @@ class _CariPageState extends State<CariPage> {
       isScrollControlled: true,
       builder: (_) => _FilterSheet(
         title: cat == 'manga' ? 'Manga/Hwa/Hua' : 'Anime',
-        sites: cat == 'manga' ? [for (final s in kMangaSites) s.name] : const [],
+        sites: cat == 'manga' ? mangaSourceChoices() : const [],
         site: _mangaSite,
-        load: (site) =>
-            cat == 'manga' ? mangaSiteOf(site).filters() : anilistFilterSections(),
+        load: (site) => cat != 'manga'
+            ? anilistFilterSections()
+            : site == kMangaDexKey
+            ? mdFilterSections()
+            : Future.value(<String, List<String>>{}), // web scraper: belum ada filter genre
         selected: _genres[cat] ?? const [],
       ),
     );
@@ -385,7 +389,7 @@ class _CariPageState extends State<CariPage> {
 /// Lembar Filter (muncul dari bawah): daftar genre per kelompok + kolom cari genre.
 class _FilterSheet extends StatefulWidget {
   final String title;
-  final List<String> sites; // pilihan web sumber (kosong = bagian Sumber disembunyikan)
+  final List<({String key, String name})> sites; // pilihan web sumber (kosong = bagian Sumber disembunyikan)
   final String site;
   final Future<Map<String, List<String>>> Function(String site) load;
   final List<String> selected;
@@ -480,15 +484,15 @@ class _FilterSheetState extends State<_FilterSheet> {
                     children: [
                       for (final x in widget.sites)
                         ChoiceChip(
-                          label: Text(x),
-                          selected: _site == x,
+                          label: Text(x.name),
+                          selected: _site == x.key,
                           onSelected: (_) {
-                            if (_site == x) return;
+                            if (_site == x.key) return;
                             // tiap web punya daftar genre sendiri: pilihan lama dikosongkan
                             setState(() {
-                              _site = x;
+                              _site = x.key;
                               _sel.clear();
-                              _f = widget.load(x);
+                              _f = widget.load(x.key);
                             });
                           },
                         ),
@@ -535,6 +539,15 @@ class _FilterSheetState extends State<_FilterSheet> {
                                 child: const Text('Coba lagi'),
                               ),
                             ],
+                          ),
+                        );
+                      }
+                      if (data.isEmpty) {
+                        return Center(
+                          child: Text(
+                            'Web ini belum punya filter genre.\nKetik judul, atau pakai urutan Populer/Terbaru di menu titik tiga.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: g.mu),
                           ),
                         );
                       }
