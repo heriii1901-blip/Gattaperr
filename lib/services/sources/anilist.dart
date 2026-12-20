@@ -263,19 +263,42 @@ Future<List<SearchItem>> anilistFind(
     'n': kFindPage,
   });
   final media = (d['Page']['media'] as List).cast<Map<String, dynamic>>();
-  return media.map((m) {
-    final t = m['title'] as Map<String, dynamic>;
-    final fmt = _format[m['format']];
-    final year = m['seasonYear'];
-    return SearchItem(
-      id: 'anilist:${m['id']}',
-      aid: (m['id'] as num).toInt(),
-      type: 'anime',
-      title: _pick(t['romaji'], t['english']),
-      cover: _s(m['coverImage']?['large']),
-      sub: [if (fmt != null) fmt, if (year != null) '$year'].join(' • '),
-      source: 'AniList',
-      ratio: 2 / 3,
-    );
-  }).toList();
+  return _findItems(media);
+}
+
+List<SearchItem> _findItems(List<Map<String, dynamic>> media) =>
+    media.map((m) {
+      final t = m['title'] as Map<String, dynamic>;
+      final fmt = _format[m['format']];
+      final year = m['seasonYear'];
+      return SearchItem(
+        id: 'anilist:${m['id']}',
+        aid: (m['id'] as num).toInt(),
+        type: 'anime',
+        title: _pick(t['romaji'], t['english']),
+        cover: _s(m['coverImage']?['large']),
+        sub: [if (fmt != null) fmt, if (year != null) '$year'].join(' • '),
+        source: 'AniList',
+        ratio: 2 / 3,
+      );
+    }).toList();
+
+const _airingQuery = r'''
+query ($p: Int, $n: Int) {
+  Page(page: $p, perPage: $n) {
+    media(type: ANIME, status: RELEASING, isAdult: false, sort: [TRENDING_DESC, POPULARITY_DESC]) {
+      id idMal
+      title { romaji english }
+      coverImage { large }
+      format seasonYear
+    }
+  }
+}''';
+
+/// Anime yang lagi tayang (urut yang lagi ramai), 50 per halaman. page mulai dari 1.
+/// Ini isi menu Cari > Anime sebelum ngetik.
+Future<List<SearchItem>> anilistAiring({int page = 1}) async {
+  final d = await _gql(_airingQuery, {'p': page, 'n': kFindPage});
+  final media = (d['Page']['media'] as List).cast<Map<String, dynamic>>();
+  return _findItems(media);
 }
