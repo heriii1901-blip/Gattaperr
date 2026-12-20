@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/models.dart';
+import '../services/sources/manga/hub.dart' show coverHeaders;
 
 /// Ruang kosong di bawah isi halaman supaya nggak ketutup navigasi mengambang.
 const double kNavSpace = 140;
@@ -36,6 +37,7 @@ class CoverBox extends StatelessWidget {
         if (url != null && url!.isNotEmpty)
           Image.network(
             url!,
+            headers: coverHeaders(url!),
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => const SizedBox.shrink(),
           ),
