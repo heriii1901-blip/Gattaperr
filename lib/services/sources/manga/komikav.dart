@@ -15,7 +15,7 @@ class KomikAV extends MangaSite {
   @override
   String get name => 'Komik AV';
   @override
-  String get base => 'https://komikav.net';
+  String get defaultBase => 'https://komikav.net';
 
   @override
   Future<List<SearchItem>> browse({
