@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/manga_models.dart';
-import '../services/sources/mangadex.dart';
+import '../services/sources/manga/hub.dart';
 import '../state/read_store.dart';
 
 /// Pembaca manga layar penuh.
@@ -63,7 +63,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       _page = 0;
     });
     try {
-      final p = await mdPages(c.id);
+      final p = await mangaPages(c.id);
       if (!mounted || gen != _gen) return;
       if (p.isEmpty) throw Exception('kosong');
       final start = resume.clamp(0, p.length - 1);
@@ -115,7 +115,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     for (final k in [i + 1, i + 2]) {
       if (k <= last) {
         precacheImage(
-          NetworkImage(_pages[k], headers: kMangaHeaders),
+          NetworkImage(_pages[k], headers: mangaHeaders(widget.manga.id)),
           context,
         ).catchError((Object _) {});
       }
@@ -208,7 +208,12 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
           cacheExtent: MediaQuery.sizeOf(context).height * 3,
           itemCount: _pages.length + 1,
           itemBuilder: (_, i) => i < _pages.length
-              ? _Pic(key: ValueKey(_pages[i]), url: _pages[i], fill: true)
+              ? _Pic(
+                  key: ValueKey(_pages[i]),
+                  url: _pages[i],
+                  fill: true,
+                  headers: mangaHeaders(widget.manga.id),
+                )
               : _end(),
         ),
       );
@@ -224,7 +229,12 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         onPageChanged: _onPage,
         itemBuilder: (_, i) => i < _pages.length
             ? SizedBox.expand(
-                child: _Pic(key: ValueKey(_pages[i]), url: _pages[i], fill: false),
+                child: _Pic(
+                  key: ValueKey(_pages[i]),
+                  url: _pages[i],
+                  fill: false,
+                  headers: mangaHeaders(widget.manga.id),
+                ),
               )
             : _end(),
       ),
@@ -391,8 +401,13 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 class _Pic extends StatefulWidget {
   final String url;
   final bool fill; // true = lebar penuh (webtoon), false = muat di layar (per halaman)
-  const _Pic({super.key, required this.url, required this.fill});
-
+  final Map<String, String> headers; // Referer dll sesuai web sumbernya
+  const _Pic({
+    super.key,
+    required this.url,
+    required this.fill,
+    required this.headers,
+  });
   @override
   State<_Pic> createState() => _PicState();
 }
@@ -406,7 +421,7 @@ class _PicState extends State<_Pic> {
     return Image.network(
       widget.url,
       key: ValueKey(_try),
-      headers: kMangaHeaders,
+      headers: widget.headers,
       width: fill ? double.infinity : null,
       fit: fill ? BoxFit.fitWidth : BoxFit.contain,
       loadingBuilder: (_, child, p) => p == null
