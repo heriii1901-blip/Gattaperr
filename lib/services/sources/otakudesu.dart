@@ -277,7 +277,14 @@ Future<OtakuStream> otakudesuStream(AnimeDetailData a, int epNo) async {
       for (var j = 0; j < runs.length; j++) {
         if (j == i) continue;
         runs[j].then((o) {
-          if (o == null) return;
+          if (o == null) {
+            s.mirrors.add({
+              'name': _sites[j].name,
+              'url': '',
+              'error': errors[j],
+            });
+            return;
+          }
           for (final m in o.mirrors) {
             if (!s.mirrors.any((x) => x['url'] == m['url'])) s.mirrors.add(m);
           }
