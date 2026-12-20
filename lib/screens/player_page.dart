@@ -47,6 +47,29 @@ const _fit = '''
 })();
 ''';
 
+// Host iklan yang umum dipakai situs streaming: permintaannya diblokir
+final List<ContentBlocker> _adBlock = [
+  for (final h in const [
+    'doubleclick',
+    'popads',
+    'popcash',
+    'propellerads',
+    'adsterra',
+    'exoclick',
+    'juicyads',
+    'clickadu',
+    'hilltopads',
+    'monetag',
+    'adcash',
+    'onclickads',
+    'popunder',
+  ])
+    ContentBlocker(
+      trigger: ContentBlockerTrigger(urlFilter: '.*$h.*'),
+      action: ContentBlockerAction(type: ContentBlockerActionType.BLOCK),
+    ),
+];
+
 class PlayerPage extends StatefulWidget {
   final String title;
   final String url;
@@ -129,6 +152,8 @@ class _PlayerPageState extends State<PlayerPage> {
             allowsInlineMediaPlayback: true,
             useShouldOverrideUrlLoading: true,
             supportMultipleWindows: true,
+            javaScriptCanOpenWindowsAutomatically: false,
+            contentBlockers: _adBlock,
           ),
           onWebViewCreated: (controller) {
             controller.addJavaScriptHandler(
@@ -146,6 +171,10 @@ class _PlayerPageState extends State<PlayerPage> {
           // Tahan pop-up iklan: dianggap sudah ditangani, tapi tidak dibuka
           onCreateWindow: (controller, action) async => true,
           shouldOverrideUrlLoading: (controller, action) async {
+            final sch = action.request.url?.scheme ?? '';
+            if (!{'http', 'https', 'about', 'data', 'blob'}.contains(sch)) {
+              return NavigationActionPolicy.CANCEL;
+            }
             final host = action.request.url?.host;
             if (_host != null && action.isForMainFrame && host != _host) {
               return NavigationActionPolicy.CANCEL;
