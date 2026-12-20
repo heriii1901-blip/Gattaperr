@@ -4,8 +4,8 @@ import '../data/media_models.dart';
 import '../data/models.dart';
 import '../services/sources/anilist.dart';
 import '../services/sources/index.dart';
-import '../services/sources/manga_sources.dart';
-import '../services/sources/mangadex.dart' show kMdFindPage;
+import '../services/sources/manga/hub.dart';
+import '../services/sources/mangadex.dart' show mdFind, kMdFindPage;
 
 enum SearchStatus { idle, loading, done, error }
 
@@ -61,7 +61,21 @@ class SearchModel extends ChangeNotifier {
           ? anilistAiring(page: n)
           : anilistFind(q, genres: g, sort: s, page: n);
     }
-    return mangaSiteOf(site).find(q, g, feed ? 'newest' : s, n);
+    if (site.isEmpty || site == kMangaDexKey) {
+      return mdFind(
+        q,
+        tags: g,
+        sort: feed ? 'newest' : s,
+        offset: (n - 1) * kMdFindPage,
+      );
+    }
+    // web scraper: satu daftar saja (tanpa halaman berikutnya), genre belum didukung
+    if (n > 1) return Future.value(const <SearchItem>[]);
+    return mangaBrowse(
+      site,
+      q: q,
+      sort: (feed || s == 'newest') ? 'latest' : 'popular',
+    );
   }
 
   void run(
