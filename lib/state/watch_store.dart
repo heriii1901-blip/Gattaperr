@@ -12,8 +12,9 @@ class WatchState {
   double pos = 0;
   double dur = 0;
   bool done = false;
+  bool seen = false; // pernah dibuka/diputar, walau progresnya belum kebaca
 
-  double get progress => dur > 0 ? (pos / dur).clamp(0.0, 1.0) : 0;
+  double get progress
 
   Map<String, dynamic> toJson() => {
     'title': title,
@@ -22,6 +23,7 @@ class WatchState {
     'pos': pos,
     'dur': dur,
     'done': done,
+    'seen': seen,
   };
 }
 
@@ -57,7 +59,11 @@ class WatchStore extends ChangeNotifier {
         ..at = v['at'] ?? 0
         ..pos = (v['pos'] as num).toDouble()
         ..dur = (v['dur'] as num).toDouble()
-        ..done = v['done'] == true;
+        ..done = v['done'] == true
+        ..seen =
+            v['seen'] == true ||
+            ((v['at'] ?? 0) as num) > 0 ||
+            ((v['pos'] ?? 0) as num) > 0;
     });
   }
 
@@ -99,6 +105,7 @@ class WatchStore extends ChangeNotifier {
     _of(aid, ep)
       ..title = title
       ..cover = cover
+      ..seen = true
       ..at = DateTime.now().millisecondsSinceEpoch;
     _persist();
   }
@@ -107,14 +114,16 @@ class WatchStore extends ChangeNotifier {
     final w = _of(aid, ep)
       ..pos = pos
       ..dur = dur
+      ..seen = true
       ..at = DateTime.now().millisecondsSinceEpoch;
-    if (pos / dur >= 0.9) w.done = true;
+    if (dur > 0 && pos / dur >= 0.9) w.done = true;
     _persist();
   }
 
   void toggleDone(int aid, int ep) {
     final w = _of(aid, ep);
     w.done = !w.done;
+    w.seen = w.done;
     if (!w.done) w.pos = 0;
     _persist();
   }
