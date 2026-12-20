@@ -14,9 +14,9 @@ class Komiku extends MangaSite {
   @override
   String get name => 'Komiku';
   @override
-  String get base => 'https://komiku.org';
-
   String get defaultBase => 'https://komiku.org';
+
+  static const _api = 'https://api.komiku.org';
   
   Map<String, String> get _ref => {'Referer': '$base/'};
 
