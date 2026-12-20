@@ -29,7 +29,8 @@ class _WatchPageState extends State<WatchPage> {
   late int _ep;
   late Future<OtakuStream> _f;
   bool _full = false;
-
+  String? _override;
+  
   @override
   void initState() {
     super.initState();
@@ -38,6 +39,7 @@ class _WatchPageState extends State<WatchPage> {
 
   void _play(int no) {
     _ep = no;
+    _override = null;
     _f = otakudesuStream(widget.anime, no);
   }
 
@@ -62,6 +64,31 @@ class _WatchPageState extends State<WatchPage> {
     ),
   );
 
+  void _servers(OtakuStream s) {
+    if (s.mirrors.length < 2) {
+      _say('Belum ada server lain. Tunggu sebentar lalu coba lagi.');
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => ListView(
+        children: [
+          for (final m in s.mirrors)
+            ListTile(
+              leading: const Icon(Icons.dns_rounded),
+              title: Text(m['name'] ?? 'Server'),
+              selected: (_override ?? s.streamUrl) == m['url'],
+              onTap: () {
+                Navigator.pop(context);
+                setState(() => _override = m['url']);
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final g = GColors.of(context);
@@ -82,10 +109,10 @@ class _WatchPageState extends State<WatchPage> {
                 height: math.min(size.width * 9 / 16, size.height * .5),
                 child: s != null
                     ? PlayerPage(
-                        key: ValueKey(_ep),
+                        key: ValueKey('$_ep-${_override ?? ''}'),
                         embedded: true,
                         title: s.title,
-                        url: s.streamUrl,
+                        url: _override ?? s.streamUrl,
                         referer: s.referer,
                         aid: a.aid,
                         epNo: _ep,
@@ -115,6 +142,11 @@ class _WatchPageState extends State<WatchPage> {
                           onPressed: () => _say(
                             'Pilihan kualitas belum ada. Coba menu di pemutar.',
                           ),
+                        ),
+                        ActionChip(
+                          avatar: const Icon(Icons.dns_rounded),
+                          label: const Text('Server'),
+                          onPressed: s == null ? null : () => _servers(s),
                         ),
                         ActionChip(
                           avatar: const Icon(Icons.download_rounded),
