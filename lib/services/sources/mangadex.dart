@@ -234,6 +234,8 @@ Future<List<SearchItem>> mdFind(
   if (ids.isNotEmpty) params['includedTags[]'] = ids;
   if (langs.isNotEmpty) params['originalLanguage[]'] = langs;
   params[order] = 'desc';
+  // "Terbaru": cuma yang punya chapter Indonesia/Inggris, biar bisa dibaca
+  if (sort == 'newest') params['availableTranslatedLanguage[]'] = _langs;
   final j = await _get('/manga', params);
   return [
     for (final d in (j['data'] as List?) ?? const [])
