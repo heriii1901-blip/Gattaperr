@@ -69,8 +69,19 @@ class _HomeShellState extends State<HomeShell> {
     setState(() => _page = i);
   }
 
+  // detail anime/manga lagi terbuka di halaman ini -> nav dan judul halaman disembunyikan
+  bool get _detailOpen {
+    final s = widget.store;
+    return switch (_page) {
+      0 => s.viewAid != null || s.viewManga != null,
+      3 => s.cariAid != null || s.cariManga != null,
+      _ => false,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final hideNav = _detailOpen;
     final bottomInset = MediaQuery.of(context).viewPadding.bottom;
     final unread = _page == _badgePage ? 0 : widget.store.unreadUpdates;
     final navItems = [
@@ -89,15 +100,19 @@ class _HomeShellState extends State<HomeShell> {
               child: Column(
                 children: [
                   // Koleksi bikin judul sendiri (soalnya ada tombol cari/urutkan/titik tiga)
-                  if (_page != 0)
+                  // ukuran dan posisinya sama persis dengan judul Koleksi (padding 20,4,8,10 + tinggi 40)
+                  if (_page != 0 && !hideNav)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          _items[_page].label,
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(fontWeight: FontWeight.w800),
+                      padding: const EdgeInsets.fromLTRB(20, 4, 8, 10),
+                      child: SizedBox(
+                        height: 40,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            _items[_page].label,
+                            style: Theme.of(context).textTheme.headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.w800),
+                          ),
                         ),
                       ),
                     ),
@@ -120,10 +135,18 @@ class _HomeShellState extends State<HomeShell> {
               left: 8,
               right: 8,
               bottom: 10 + bottomInset,
-              child: LiquidNav(
-                items: navItems,
-                index: _page,
-                onChanged: _go,
+              child: IgnorePointer(
+                ignoring: hideNav,
+                child: AnimatedSlide(
+                  offset: hideNav ? const Offset(0, 1.6) : Offset.zero,
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOutCubic,
+                  child: LiquidNav(
+                    items: navItems,
+                    index: _page,
+                    onChanged: _go,
+                  ),
+                ),
               ),
             ),
           ],
