@@ -8,7 +8,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/manga_models.dart';
 import '../data/media_models.dart';
 import '../data/models.dart';
+import '../services/manga_cache.dart';
 import '../services/sources/anilist.dart';
+import '../services/sources/manga/hub.dart' show mangaChapters;
 import 'read_store.dart';
 import 'watch_store.dart';
 
@@ -167,6 +169,44 @@ class AppStore extends ChangeNotifier {
           // satu anime gagal dicek -> lanjut yang lain
         }
       }
+      // manga/manhwa/manhua: bandingkan jumlah chapter dengan pengecekan terakhir
+      // (tiga judul sekaligus). Daftar chapter sekalian disimpan buat halaman detail.
+      final mangaList = items
+          .where((x) => x.t == 'manga' && x.mid != null)
+          .toList();
+      for (var i = 0; i < mangaList.length; i += 3) {
+        await Future.wait(
+          mangaList.skip(i).take(3).map((x) async {
+            try {
+              final chs = await mangaChapters(x.mid!);
+              if (chs.isEmpty) return;
+              ok++;
+              MangaCache.saveChapters(x.mid!, chs);
+              final n = chs.length;
+              final old = x.eps;
+              if (old == null || n != old) eps[x.id] = n;
+              if (old != null && n > old) {
+                final now = DateTime.now().millisecondsSinceEpoch;
+                final take = n - old > 3 ? 3 : n - old; // maksimal 3 baris per judul
+                for (final c in chs.sublist(n - take)) {
+                  fresh.add(
+                    UpdateEntry(
+                      mid: x.mid,
+                      title: x.n,
+                      cover: x.cover,
+                      ch: c.short,
+                      ep: 0,
+                      ts: now,
+                    ),
+                  );
+                }
+              }
+            } catch (_) {
+              // satu judul gagal dicek -> lanjut yang lain
+            }
+          }),
+        );
+      }
       if (eps.isNotEmpty || genres.isNotEmpty) {
         items = items
             .map(
@@ -210,14 +250,16 @@ class AppStore extends ChangeNotifier {
 
   /// Hapus judul dari Koleksi (beserta barisnya di Terbaru).
   void removeItems(Set<int> ids) {
-    final gone = items
-        .where((x) => ids.contains(x.id))
-        .map((x) => x.aid)
-        .whereType<int>()
-        .toSet();
+    final removed = items.where((x) => ids.contains(x.id)).toList();
+    final gone = removed.map((x) => x.aid).whereType<int>().toSet();
+    final goneM = removed.map((x) => x.mid).whereType<String>().toSet();
     items = items.where((x) => !ids.contains(x.id)).toList();
-    if (gone.isNotEmpty) {
-      updates = updates.where((u) => !gone.contains(u.aid)).toList();
+    if (gone.isNotEmpty || goneM.isNotEmpty) {
+      updates = updates
+          .where(
+            (u) => u.mid != null ? !goneM.contains(u.mid) : !gone.contains(u.aid),
+          )
+          .toList();
       _persistUpdates();
     }
     _persist();
