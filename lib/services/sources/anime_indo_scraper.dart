@@ -95,17 +95,20 @@ Future<List<Map<String, String>>> animeIndoEpisodes(String id) async {
 Future<Map<String, dynamic>> animeIndoEpisode(String epId) async {
   final doc = await _fetch('$kAnimeIndoBase$epId/');
   var link = '';
+  final mirrors = <Map<String, String>>[];
   for (final a in doc.querySelectorAll('#content-wrap .menu .servers a')) {
     final v = (a.attributes['data-video'] ?? '').trim();
     if (v.isEmpty) continue;
-    link = _abs(v);
-    break;
+    final u = _abs(v);
+    mirrors.add({'name': a.text.trim(), 'url': u});
+    if (link.isEmpty) link = u;
   }
   var title = _t(doc.querySelector('#content-wrap .title'));
   if (title.isEmpty) title = _t(doc.querySelector('h1'));
   return <String, dynamic>{
     'title': title,
     'stream_link': link,
+    'mirrors': mirrors,
     'download': <String, dynamic>{},
   };
 }
