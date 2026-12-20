@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state/app_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'sumber_page.dart';
 
 /// Menu Profil: foto + nama (bisa diedit), tema, backup & restore.
 class ProfilPage extends StatelessWidget {
@@ -53,7 +54,13 @@ class ProfilPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          _Menu('Pengaturan', onTap: () => _soon(context)),
+          _Menu(
+            'Pengaturan',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const SumberPage()),
+            ),
+          ),
           _Menu('Tampilan', onTap: () => _tampilan(context)),
           _Menu('Backup & Restore', onTap: () => _backupSheet(context)),
           _Menu('Tentang', onTap: () => _soon(context)),
