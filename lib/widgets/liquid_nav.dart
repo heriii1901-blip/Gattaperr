@@ -31,7 +31,12 @@ class _LiquidNavState extends State<LiquidNav> with SingleTickerProviderStateMix
   static const _navH = 80.0;
   static const _lift = 0.0;
   static const _pillW = 64.0;
-  static const _pillH = 60.0;
+  static const _pillH = 32.0; // pill cuma ngelilingi ikon, label di bawahnya
+  static const _iconSize = 28.0;
+  static const _labelH = 16.0;
+  // jarak dari atas nav ke pill, supaya pill pas di belakang ikon
+  static const _pillTop =
+      (_navH - (_iconSize + 3 + _labelH)) / 2 + _iconSize / 2 - _pillH / 2;
 
   late final AnimationController _ctl;
   late int _from;
@@ -89,7 +94,10 @@ class _LiquidNavState extends State<LiquidNav> with SingleTickerProviderStateMix
               ),
             ),
             const SizedBox(height: 3),
-            Text(it.label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+            SizedBox(
+              height: _labelH,
+              child: Text(it.label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color)),
+            ),
           ],
         ),
       ),
@@ -157,13 +165,13 @@ class _LiquidNavState extends State<LiquidNav> with SingleTickerProviderStateMix
                     return Stack(children: [
                       Positioned(
                         left: l,
-                        top: (_navH - _pillH) / 2,
+                        top: _pillTop,
                         width: r - l,
                         height: _pillH,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
-                            color: c.ac2,
-                            borderRadius: BorderRadius.circular(16),
+                             color: c.ac2,
+                            borderRadius: BorderRadius.circular(_pillH / 2),
                             boxShadow: [BoxShadow(color: c.ac.withValues(alpha: .4), blurRadius: 18)],
                           ),
                         ),
