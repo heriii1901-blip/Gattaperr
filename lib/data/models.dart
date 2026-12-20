@@ -118,7 +118,7 @@ class UpdateEntry {
   final int aid; // 0 kalau dari manga
   final String? mid; // id manga, cuma buat manga
   final String? ch; // label chapter baru, cuma buat manga
-  String get label => mid != null ? (ch ?? 'Chapter baru') : 'Episode $ep';
+  String get label => mid != null ? (ch ?? 'Chapter baru') : 'Eps $ep';
   final String title;
   final String? cover;
   final int ep;
