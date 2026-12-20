@@ -1,4 +1,6 @@
 import '../../data/media_models.dart';
+import '../cache.dart';
+import '../disk_cache.dart';
 import 'anilist.dart';
 import 'anime_indo_scraper.dart';
 import 'animasu_scraper.dart';
@@ -105,23 +107,35 @@ Future<String> _findAnimeId(AnimeDetailData a, _Site site) async {
   var best = 0.0;
   var tried = 0;
   var gotAny = false;
-  for (final q in queries.take(10)) {
-    tried++;
-    final res = await site.search(q);
-    if (res.isNotEmpty) gotAny = true;
-    for (final r in res) {
-      final got = '${r['title']}';
-      for (final t in titles) {
-        final s = _score(t, got);
-        if (s > best) {
-          best = s;
-          bestId = '${r['id']}';
-          bestTitle = got;
+  Object? lastErr;
+  final qs = queries.take(10).toList();
+  // 3 kata kunci dicari barengan per putaran (dulu satu-satu), berhenti begitu ada yang cocok
+  for (var i = 0; i < qs.length && best < 0.6; i += 3) {
+    final results = await Future.wait([
+      for (final q in qs.skip(i).take(3))
+        site.search(q).then<List<dynamic>?>((v) => v).catchError((Object e) {
+          lastErr = e;
+          return null;
+        }),
+    ]);
+    for (final res in results) {
+      tried++;
+      if (res == null) continue;
+      if (res.isNotEmpty) gotAny = true;
+      for (final r in res) {
+        final got = '${r['title']}';
+        for (final t in titles) {
+          final s = _score(t, got);
+          if (s > best) {
+            best = s;
+            bestId = '${r['id']}';
+            bestTitle = got;
+          }
         }
       }
     }
-    if (best >= 0.6) break;
   }
+  if (bestId == null && !gotAny && lastErr != null) throw lastErr!;
   if (bestId == null || best < 0.4) {
     throw Exception(
       gotAny
@@ -142,22 +156,72 @@ int? _epNo(Map<String, String> e) {
   return int.tryParse((e['title'] ?? '').trim());
 }
 
+String? _pickEp(List<Map<String, String>> list, int epNo) {
+  for (final e in list) {
+    if (_epNo(e) == epNo) return e['id'];
+  }
+  return null;
+}
+
+// Hasil pencocokan judul (anime -> id di situs) disimpan di memori dan di disk,
+// jadi cuma sekali nyari seumur app, bukan tiap episode ditekan.
+Future<String> _animeIdCached(_Site site, AnimeDetailData a) {
+  final key = 'match:${site.name}:${a.aid}';
+  return cached<String>(key, () async {
+    final hit = await DiskCache.get(key, const Duration(days: 60));
+    if (hit is String && hit.isNotEmpty) return hit;
+    final id = await _findAnimeId(a, site);
+    await DiskCache.put(key, id);
+    return id;
+  });
+}
+
+// Daftar episode di situs tonton, juga disimpan. fresh = abaikan simpanan, ambil ulang.
+Future<List<Map<String, String>>> _episodesCached(
+  _Site site,
+  String id, {
+  bool fresh = false,
+}) {
+  final key = 'eps:${site.name}:$id';
+  if (fresh) uncache(key);
+  return cached<List<Map<String, String>>>(key, () async {
+    if (!fresh) {
+      final hit = await DiskCache.get(key, const Duration(days: 7));
+      if (hit is List && hit.isNotEmpty) {
+        return [for (final e in hit) Map<String, String>.from(e as Map)];
+      }
+    }
+    final l = await site.episodes(id);
+    if (l.isNotEmpty) await DiskCache.put(key, l);
+    return l;
+  });
+}
+
+/// Dipanggil pas halaman detail kebuka: cocokin judul dan ambil daftar episode di tiap
+/// situs di latar belakang, jadi pas episode ditekan tinggal ambil link videonya.
+void prefetchStream(AnimeDetailData a) {
+  for (final site in _sites) {
+    _animeIdCached(site, a)
+        .then((id) => _episodesCached(site, id))
+        .catchError((Object _) => <Map<String, String>>[]);
+  }
+}
+
 Future<OtakuStream> _streamFrom(
   _Site site,
   AnimeDetailData a,
   int epNo,
 ) async {
-  final id = await _findAnimeId(a, site);
-  final list = await site.episodes(id);
+  final id = await _animeIdCached(site, a);
+  var list = await _episodesCached(site, id);
   if (list.isEmpty) {
     throw Exception('Daftar episode kosong di ${site.name}');
   }
-  String? epId;
-  for (final e in list) {
-    if (_epNo(e) == epNo) {
-      epId = e['id'];
-      break;
-    }
+  var epId = _pickEp(list, epNo);
+  if (epId == null) {
+    // daftar simpanan mungkin belum punya episode baru: ambil ulang sekali
+    list = await _episodesCached(site, id, fresh: true);
+    epId = _pickEp(list, epNo);
   }
   if (epId == null) throw Exception('Episode $epNo belum ada di ${site.name}');
   final ep = await site.episode(epId);
@@ -176,18 +240,34 @@ Future<OtakuStream> _streamFrom(
 String _msg(Object e) => e.toString().replaceFirst('Exception: ', '');
 
 /// Cari anime dari detail AniList, cocokin nomor episode, balikin link tonton.
-/// Coba Otakudesu dulu; kalau gagal pindah ke Animasu, lalu Anime-Indo.
+/// Semua situs dicoba barengan (dulu satu per satu), hasilnya dipakai sesuai urutan
+/// prioritas: Otakudesu, lalu Animasu, lalu Anime-Indo. Situs yang lebih prioritas
+/// ditunggu maksimal 10 detik sebelum pindah ke yang berikutnya.
 Future<OtakuStream> otakudesuStream(AnimeDetailData a, int epNo) async {
-  final errors = <String>[];
-  for (final site in _sites) {
-    try {
-      return await _streamFrom(site, a, epNo);
-    } catch (e) {
-      errors.add('${site.name}: ${_msg(e)}');
-    }
+  final errors = List<String>.filled(_sites.length, '');
+  final runs = <Future<OtakuStream?>>[
+    for (final (i, site) in _sites.indexed)
+      _streamFrom(site, a, epNo).then<OtakuStream?>((s) => s).catchError((
+        Object e,
+      ) {
+        errors[i] = '${site.name}: ${_msg(e)}';
+        return null;
+      }),
+  ];
+  for (var i = 0; i < runs.length; i++) {
+    final s = i == runs.length - 1
+        ? await runs[i]
+        : await runs[i].timeout(
+            const Duration(seconds: 10),
+            onTimeout: () {
+              errors[i] = '${_sites[i].name}: terlalu lama';
+              return null;
+            },
+          );
+    if (s != null) return s;
   }
   throw Exception(
-    'Episode $epNo tidak ketemu di semua sumber\n${errors.join('\n')}',
+    'Episode $epNo tidak ketemu di semua sumber\n${errors.where((e) => e.isNotEmpty).join('\n')}',
   );
 }
 
