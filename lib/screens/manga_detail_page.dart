@@ -146,6 +146,7 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
                 controller: _sc,
                 slivers: [
                   DetailBar(
+                    controller: _sc,
                     title: m?.title ?? 'Manga',
                     onBack: widget.onBack,
                     onRefresh: _refresh,
@@ -208,7 +209,7 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
                           return _chapter(list[i], real, m, g);
                         }, childCount: list.length),
                       ),
-                    const SliverToBoxAdapter(child: SizedBox(height: kNavSpace)),
+                    const SliverToBoxAdapter(child: SizedBox(height: 96)),
                   ],
                 ],
               ),
