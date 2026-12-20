@@ -1,10 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/models.dart';
 import '../services/sources/manga/hub.dart' show coverHeaders;
+import '../theme.dart';
 
 /// Ruang kosong di bawah isi halaman supaya nggak ketutup navigasi mengambang.
 const double kNavSpace = 140;
@@ -20,30 +22,38 @@ Future<void> openUrl(String url) async {
   }
 }
 
-/// Kotak cover: gradien dari nama, ditimpa gambar kalau ada.
+/// Kotak cover: latar netral sesuai tema, gambar muncul dengan fade.
+/// Gambar disimpan di disk (cached_network_image), jadi tidak download ulang.
 class CoverBox extends StatelessWidget {
-  final String name;
+  final String name; // tidak dipakai lagi, dibiarkan supaya pemanggil tidak berubah
   final String? url;
   final double radius;
   const CoverBox({super.key, required this.name, this.url, this.radius = 14});
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(radius),
-    child: Stack(
-      fit: StackFit.expand,
-      children: [
-        DecoratedBox(decoration: BoxDecoration(gradient: coverGradient(name))),
-        if (url != null && url!.isNotEmpty)
-          Image.network(
-            url!,
-            headers: coverHeaders(url!),
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-          ),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    final g = GColors.of(context);
+    final u = url;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(color: g.sf2),
+          if (u != null && u.isNotEmpty)
+            CachedNetworkImage(
+              imageUrl: u,
+              httpHeaders: coverHeaders(u),
+              fit: BoxFit.cover,
+              fadeInDuration: const Duration(milliseconds: 150),
+              fadeOutDuration: Duration.zero,
+              placeholder: (_, __) => const SizedBox.shrink(),
+              errorWidget: (_, __, ___) => const SizedBox.shrink(),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Label kecil di pojok kartu.
