@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import '../../../data/manga_models.dart';
 import '../../../data/media_models.dart';
+import 'site_prefs.dart';
 
 const kBrowserUA =
     'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
@@ -21,8 +22,10 @@ abstract class MangaSite {
 
   String get key; // awalan ID, huruf kecil
   String get name; // nama yang tampil
-  String get base; // alamat situs, tanpa "/" di akhir
+  String get defaultBase; // alamat bawaan situs, tanpa "/" di akhir
 
+  /// Alamat yang dipakai kode lain. Bisa diubah dari Pengaturan → Sumber.
+  String get base => SitePrefs.base(key, defaultBase);
   /// Daftar judul. q kosong = daftar populer/terbaru. sort: popular | latest.
   Future<List<SearchItem>> browse({String q = '', String sort = 'popular'});
 
