@@ -14,8 +14,8 @@ class WatchState {
   bool done = false;
   bool seen = false; // pernah dibuka/diputar, walau progresnya belum kebaca
 
-  double get progress
-
+  double get progress => dur > 0 ? (pos / dur).clamp(0.0, 1.0) : 0;
+  
   Map<String, dynamic> toJson() => {
     'title': title,
     'cover': cover,
