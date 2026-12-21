@@ -41,11 +41,37 @@ final List<_Site> _sites = [
       animeIndoEpisode),
 ];
 
-const _noise = {'episode', 'subtitle', 'indonesia', 'sub', 'indo', 'batch'};
+const _noise = {
+  'episode',
+  'subtitle',
+  'indonesia',
+  'sub',
+  'indo',
+  'batch',
+  'season',
+};
+
+// Nomor season dari judul: "3rd Season", "Season 3", "S3", "Third Season".
+// null = judul tidak menyebut season.
+int? _season(String s) {
+  final t = s.toLowerCase();
+  final m = RegExp(r'(\d+)\s*(?:st|nd|rd|th)\s*season').firstMatch(t) ??
+      RegExp(r'season\s*(\d+)').firstMatch(t) ??
+      RegExp(r'\bs(\d+)\b').firstMatch(t);
+  if (m != null) return int.parse(m.group(1)!);
+  const w = {'second': 2, 'third': 3, 'fourth': 4, 'fifth': 5, 'sixth': 6};
+  for (final e in w.entries) {
+    if (RegExp('\\b${e.key}\\s+season').hasMatch(t)) return e.value;
+  }
+  return null;
+}
 
 Set<String> _words(String s) {
   final t = s
       .toLowerCase()
+      .replaceAll(RegExp(r'\b\d+\s*(st|nd|rd|th)\s+season\b'), ' ')
+      .replaceAll(RegExp(r'\b(second|third|fourth|fifth|sixth)\s+season\b'), ' ')
+      .replaceAll(RegExp(r'\bs\d+\b'), ' ')
       .replaceAll('otomege', 'otome game')
       .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
       .replaceAll(RegExp(r'ou|oo'), 'o')
@@ -60,7 +86,16 @@ double _score(String want, String got) {
   final w = _words(want);
   final g = _words(got);
   if (w.isEmpty || g.isEmpty) return 0;
-  return w.intersection(g).length / w.union(g).length;
+  var s = w.intersection(g).length / w.union(g).length;
+  // Season beda = judul lain (Tensura S3 jangan kebuka buat S2 / S4)
+  final a = _season(want);
+  final b = _season(got);
+  if (a != null && b != null && a != b) {
+    s *= .3;
+  } else if ((a == null) != (b == null) && (a ?? b) != 1) {
+    s *= .7; // salah satu menyebut season 2+, yang lain tidak
+  }
+  return s;
 }
 
 // Judul berhuruf Jepang tidak berguna buat dicari di situs Indonesia
@@ -168,7 +203,7 @@ String? _pickEp(List<Map<String, String>> list, int epNo) {
 // Hasil pencocokan judul (anime -> id di situs) disimpan di memori dan di disk,
 // jadi cuma sekali nyari seumur app, bukan tiap episode ditekan.
 Future<String> _animeIdCached(_Site site, AnimeDetailData a) {
-  final key = 'match:${site.name}:${a.aid}';
+  final key = 'match2:${site.name}:${a.aid}'; // match2 = buang hasil lama yang salah season
   return cached<String>(key, () async {
     final hit = await DiskCache.get(key, const Duration(days: 60));
     if (hit is String && hit.isNotEmpty) return hit;
