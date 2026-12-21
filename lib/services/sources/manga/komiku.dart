@@ -107,6 +107,7 @@ class Komiku extends MangaSite {
       title: title,
       cover: src.isEmpty ? '' : stripQuery(absUrl(base, src)),
       status: statusId(row(['Status'])),
+      author: row(['Pengarang', 'Author', 'Komikus']),
       description: desc,
       genres: [
         for (final s in doc.querySelectorAll('ul.genre li.genre a span'))
