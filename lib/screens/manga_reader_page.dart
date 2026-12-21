@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:ui' as ui;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../data/manga_models.dart';
 import '../services/sources/manga/hub.dart';
@@ -10,6 +14,8 @@ import '../state/reader_prefs.dart';
 /// Mode: ltr, rtl, vertical (per halaman), webtoon, gap (webtoon berjarak).
 /// Mode diingat per judul; pengaturan lain (ReaderPrefs) berlaku untuk semua judul.
 /// Cubit untuk zoom.
+const _panel = Color(0xF022242B);
+
 class MangaReaderPage extends StatefulWidget {
   final Manga manga;
   final List<MangaChapter> chapters; // urut lama -> baru
@@ -40,6 +46,10 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   final TransformationController _zoom = TransformationController();
   int _fingers = 0;
   bool _zoomed = false;
+  bool _autoPanel = false; // panel gulir otomatis di bawah judul
+  Timer? _auto;
+  int _speed = 3; // 1 (pelan) - 10 (cepat)
+  int _ticks = 0;
 
   bool get _strip => _mode == 'webtoon' || _mode == 'gap'; // gulir bersambung
   bool get _lock => _zoomed || _fingers > 1;
@@ -58,6 +68,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   @override
   void dispose() {
+    _auto?.cancel();
     _prefs.removeListener(_onPrefs);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations(const []);
@@ -97,6 +108,96 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   void _onZoom() {
     final z = _zoom.value.getMaxScaleOnAxis() > 1.01;
     if (z != _zoomed) setState(() => _zoomed = z);
+  }
+
+  void _setAuto(bool on) {
+    _auto?.cancel();
+    _auto = null;
+    _ticks = 0;
+    if (on) {
+      _auto = Timer.periodic(const Duration(milliseconds: 16), (_) => _autoStep());
+      _ui = false;
+      _applySystem();
+    }
+    setState(() {});
+  }
+
+  // berhenti sementara selama menu terbuka atau layar disentuh
+  void _autoStep() {
+    if (_ui || _fingers > 0 || _zoomed || _status != 'done') return;
+    if (_strip) {
+      if (!_sc.hasClients) return;
+      final max = _sc.position.maxScrollExtent;
+      if (_sc.offset < max) {
+        _sc.jumpTo((_sc.offset + _speed * .6).clamp(0.0, max));
+      }
+    } else if (++_ticks >= (11 - _speed) * 60) {
+      _ticks = 0; // per halaman: ganti tiap beberapa detik
+      _turn(1);
+    }
+  }
+
+  Future<void> _openWeb() async {
+    final ok = await launchUrl(
+      Uri.parse(mangaWebUrl(widget.manga.id)),
+      mode: LaunchMode.externalApplication,
+    );
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tidak bisa membuka web')),
+      );
+    }
+  }
+
+  void _openChapters() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => ListView.builder(
+        itemCount: widget.chapters.length,
+        itemBuilder: (_, i) {
+          final n = widget.chapters.length - 1 - i; // terbaru di atas
+          final c = widget.chapters[n];
+          return ListTile(
+            selected: n == _idx,
+            title: Text(c.label, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: ReadStore.instance.isRead(widget.manga.id, c.id)
+                ? const Icon(Icons.check_rounded, size: 18)
+                : null,
+            onTap: () {
+              Navigator.pop(ctx);
+              _goChapter(n - _idx);
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  void _openModes() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final e in _modes.entries)
+              ListTile(
+                title: Text(e.value),
+                trailing: e.key == _mode
+                    ? const Icon(Icons.check_rounded)
+                    : null,
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _setMode(e.key);
+                },
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   MangaChapter get _ch => widget.chapters[_idx];
@@ -394,6 +495,8 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
               ),
               child: _Pic(
                 key: ValueKey(_pages[i]),
+                crop: _prefs.crop,
+                sidesOnly: true,
                 url: _pages[i],
                 fill: true,
                 color: _fg,
@@ -418,6 +521,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         if (i >= _pages.length) return _end();
         final pic = _Pic(
           key: ValueKey(_pages[i]),
+          crop: _prefs.crop,
           url: _pages[i],
           fill: wide,
           color: _fg,
@@ -552,6 +656,11 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                       _prefs.showPage,
                       (v) => _prefs.showPage = v,
                     ),
+                    toggle(
+                      'Potong pinggiran kosong',
+                      _prefs.crop,
+                      (v) => _prefs.crop = v,
+                    ),
                     toggle('Hitam putih', _prefs.gray, (v) => _prefs.gray = v),
                     toggle(
                       'Balik warna',
@@ -615,50 +724,120 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         opacity: _ui ? 1 : 0,
         duration: const Duration(milliseconds: 180),
         child: Container(
-          color: Colors.black.withValues(alpha: .78),
+          color: _panel,
           padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              IconButton(
-                icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-                onPressed: () => Navigator.of(context).pop(),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(
+                      Icons.arrow_back_rounded,
+                      color: Colors.white,
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.manga.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          _ch.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                ],
               ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.manga.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      _ch.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
+              IconButton(
+                tooltip: 'Gulir otomatis',
+                visualDensity: VisualDensity.compact,
+                icon: Icon(
+                  _autoPanel
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  color: Colors.white,
                 ),
+                onPressed: () => setState(() => _autoPanel = !_autoPanel),
               ),
-              IconButton(
-                tooltip: 'Pengaturan baca',
-                icon: const Icon(Icons.tune_rounded, color: Colors.white),
-                onPressed: _openSettings,
-              ),
+              if (_autoPanel) ...[
+                SwitchListTile(
+                  title: const Text(
+                    'Gulir otomatis',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                  value: _auto != null,
+                  onChanged: _setAuto,
+                ),
+                Slider(
+                  min: 1,
+                  max: 10,
+                  divisions: 9,
+                  value: _speed.toDouble(),
+                  onChanged: (v) => setState(() => _speed = v.round()),
+                ),
+              ],
             ],
           ),
         ),
       ),
     ),
   );
+
+  // lima tombol: daftar chapter, web, potong pinggiran, mode baca, pengaturan
+  Widget _toolbar() {
+    Widget b(IconData i, String tip, VoidCallback f, [bool on = false]) =>
+        IconButton(
+          tooltip: tip,
+          iconSize: 26,
+          icon: Icon(i, color: on ? const Color(0xFF8AB4F8) : Colors.white),
+          onPressed: f,
+        );
+    return Container(
+      color: _panel,
+      padding: EdgeInsets.fromLTRB(
+        8,
+        8,
+        8,
+        8 + MediaQuery.paddingOf(context).bottom,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          b(Icons.format_list_numbered_rounded, 'Daftar chapter', _openChapters),
+          b(Icons.public_rounded, 'Buka di web', _openWeb),
+          b(
+            Icons.crop_rounded,
+            'Potong pinggiran',
+            () => _prefs.update(() => _prefs.crop = !_prefs.crop),
+            _prefs.crop,
+          ),
+          b(Icons.menu_book_rounded, 'Mode baca', _openModes),
+          b(Icons.settings_outlined, 'Pengaturan', _openSettings),
+        ],
+      ),
+    );
+  }
 
   // Bar bawah ala Tachiyomi: tombol chapter di kiri-kanan bar progres.
   // Muncul/hilang kalau layar diketuk (bukan saat digeser).
@@ -668,12 +847,13 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     final nextOk = _idx + 1 < widget.chapters.length;
     final total = _pages.length;
     final ready = _status == 'done' && total > 0;
-    const bg = Color(0xC7000000);
+    const bg = _panel;
 
     Widget side(IconData icon, bool ok, int d, String tip) => Material(
       color: bg,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      shape: const CircleBorder(),
       child: IconButton(
+        iconSize: 28,
         tooltip: tip,
         icon: Icon(icon, color: ok ? Colors.white : Colors.white30),
         onPressed: ok ? () => _goChapter(d) : null,
@@ -689,15 +869,13 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
         child: AnimatedOpacity(
           opacity: _ui ? 1 : 0,
           duration: const Duration(milliseconds: 180),
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              12,
-              0,
-              12,
-              10 + MediaQuery.paddingOf(context).bottom,
-            ),
-            child: Row(
-              children: [
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+                child: Row(
+                  children: [
                 // manga RTL: arah dibalik, chapter berikutnya ada di kiri
                 side(
                   rtl ? Icons.skip_next_rounded : Icons.skip_previous_rounded,
@@ -708,11 +886,11 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Container(
-                    height: 48,
+                    height: 52,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
                       color: bg,
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: BorderRadius.circular(26),
                     ),
                     child: Row(
                       children: [
@@ -727,14 +905,17 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                                 : TextDirection.ltr,
                             child: SliderTheme(
                               data: SliderTheme.of(context).copyWith(
-                                trackHeight: 3,
-                                thumbShape: const RoundSliderThumbShape(
-                                  enabledThumbRadius: 6,
+                                trackHeight: 16,
+                                thumbShape: const _BarThumb(),
+                                tickMarkShape: const RoundSliderTickMarkShape(
+                                  tickMarkRadius: 2,
                                 ),
                                 overlayShape: SliderComponentShape.noOverlay,
-                                activeTrackColor: Colors.white,
-                                inactiveTrackColor: Colors.white24,
-                                thumbColor: Colors.white,
+                                activeTrackColor: const Color(0xFF0B459A),
+                                inactiveTrackColor: const Color(0xFF3A4766),
+                                activeTickMarkColor: const Color(0xFFAFC6F5),
+                                inactiveTickMarkColor: const Color(0xFFAFC6F5),
+                                thumbColor: const Color(0xFFAFC6F5),
                               ),
                               child: Slider(
                                 value: ready
@@ -742,6 +923,9 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                                     : 0,
                                 min: 0,
                                 max: total > 1 ? (total - 1).toDouble() : 1,
+                                divisions: total > 1 && total <= 30
+                                    ? total - 1
+                                    : null,
                                 onChanged: ready && total > 1
                                     ? (v) => _seek(v.round())
                                     : null,
@@ -764,11 +948,46 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
                   rtl ? -1 : 1,
                   rtl ? 'Chapter sebelumnya' : 'Chapter berikutnya',
                 ),
-              ],
-            ),
+                  ],
+                ),
+              ),
+              _toolbar(),
+            ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Gagang bar progres berbentuk garis tegak.
+class _BarThumb extends SliderComponentShape {
+  const _BarThumb();
+
+  @override
+  Size getPreferredSize(bool isEnabled, bool isDiscrete) => const Size(6, 40);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required Animation<double> activationAnimation,
+    required Animation<double> enableAnimation,
+    required bool isDiscrete,
+    required TextPainter labelPainter,
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required TextDirection textDirection,
+    required double value,
+    required double textScaleFactor,
+    required Size sizeWithOverflow,
+  }) {
+    context.canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(center: center, width: 5, height: 40),
+        const Radius.circular(3),
+      ),
+      Paint()..color = sliderTheme.thumbColor ?? Colors.white,
     );
   }
 }
@@ -778,12 +997,16 @@ class _Pic extends StatefulWidget {
   final String url;
   final bool fill; // true = lebar penuh, false = muat di layar
   final Color color; // warna teks sesuai latar
+  final bool crop; // buang pinggiran putih/hitam
+  final bool sidesOnly; // webtoon: cukup kiri-kanan
   final Map<String, String> headers; // Referer dll sesuai web sumbernya
   const _Pic({
     super.key,
     required this.url,
     required this.fill,
     required this.color,
+    this.crop = false,
+    this.sidesOnly = false,
     required this.headers,
   });
   @override
@@ -796,7 +1019,7 @@ class _PicState extends State<_Pic> {
   @override
   Widget build(BuildContext context) {
     final fill = widget.fill;
-    return Image.network(
+    final normal = Image.network(
       widget.url,
       key: ValueKey(_try),
       headers: widget.headers,
@@ -834,5 +1057,138 @@ class _PicState extends State<_Pic> {
         ),
       ),
     );
+    if (!widget.crop) return normal;
+    return _Cropped(
+      image: NetworkImage(widget.url, headers: widget.headers),
+      fill: fill,
+      sidesOnly: widget.sidesOnly,
+      fallback: normal,
+    );
   }
+}
+
+/// Gambar tanpa pinggiran polos. Selama belum siap, tampilkan gambar biasa.
+class _Cropped extends StatefulWidget {
+  final ImageProvider image;
+  final bool fill, sidesOnly;
+  final Widget fallback;
+  const _Cropped({
+    required this.image,
+    required this.fill,
+    required this.sidesOnly,
+    required this.fallback,
+  });
+  @override
+  State<_Cropped> createState() => _CroppedState();
+}
+
+class _CroppedState extends State<_Cropped> {
+  ImageStream? _stream;
+  late final _listener = ImageStreamListener(_ready, onError: (_, __) {});
+  ui.Image? _img;
+  Rect? _src;
+
+  @override
+  void initState() {
+    super.initState();
+    _stream = widget.image.resolve(ImageConfiguration.empty)
+      ..addListener(_listener);
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    _img?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _ready(ImageInfo info, bool _) async {
+    final img = info.image.clone();
+    info.dispose();
+    final data = await img.toByteData();
+    if (!mounted || data == null) {
+      img.dispose();
+      return;
+    }
+    final w = img.width, h = img.height;
+    int lum(int x, int y) {
+      final o = (y * w + x) * 4;
+      return (data.getUint8(o) + data.getUint8(o + 1) + data.getUint8(o + 2)) ~/
+          3;
+    }
+
+    bool plain(int v) => v > 240 || v < 15;
+    bool col(int x) {
+      final first = lum(x, 0);
+      if (!plain(first)) return false;
+      for (var y = 0; y < h; y += 6) {
+        if ((lum(x, y) - first).abs() > 20) return false;
+      }
+      return true;
+    }
+
+    bool row(int y) {
+      final first = lum(0, y);
+      if (!plain(first)) return false;
+      for (var x = 0; x < w; x += 6) {
+        if ((lum(x, y) - first).abs() > 20) return false;
+      }
+      return true;
+    }
+
+    // paling banyak 25% tiap sisi, biar halaman kosong tidak hilang
+    var l = 0, r = w, t = 0, b = h;
+    while (l < w ~/ 4 && col(l)) {
+      l++;
+    }
+    while (r > w - w ~/ 4 && col(r - 1)) {
+      r--;
+    }
+    if (!widget.sidesOnly) {
+      while (t < h ~/ 4 && row(t)) {
+        t++;
+      }
+      while (b > h - h ~/ 4 && row(b - 1)) {
+        b--;
+      }
+    }
+    setState(() {
+      _img?.dispose();
+      _img = img;
+      _src = Rect.fromLTRB(
+        l.toDouble(),
+        t.toDouble(),
+        r.toDouble(),
+        b.toDouble(),
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final img = _img, src = _src;
+    if (img == null || src == null) return widget.fallback;
+    final box = AspectRatio(
+      aspectRatio: src.width / src.height,
+      child: CustomPaint(painter: _CropPainter(img, src)),
+    );
+    return widget.fill ? box : Center(child: box);
+  }
+}
+
+class _CropPainter extends CustomPainter {
+  final ui.Image img;
+  final Rect src;
+  const _CropPainter(this.img, this.src);
+
+  @override
+  void paint(Canvas canvas, Size size) => canvas.drawImageRect(
+    img,
+    src,
+    Offset.zero & size,
+    Paint()..filterQuality = FilterQuality.medium,
+  );
+
+  @override
+  bool shouldRepaint(_CropPainter old) => old.img != img || old.src != src;
 }
