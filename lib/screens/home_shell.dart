@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
+import '../services/auto_backup.dart';
 import '../state/app_store.dart';
 import '../widgets/liquid_nav.dart';
 import 'cari_page.dart';
@@ -17,7 +18,7 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _page = 0;
   int _seenGenre = 0;
 
@@ -37,6 +38,7 @@ class _HomeShellState extends State<HomeShell> {
     super.initState();
     _seenGenre = widget.store.genreSeq;
     widget.store.addListener(_onStore);
+    WidgetsBinding.instance.addObserver(this);
     // cek episode baru pas app dibuka (maksimal sejam sekali), setelah layar pertama jadi
     WidgetsBinding.instance.addPostFrameCallback((_) => widget.store.autoRefresh());
   }
@@ -44,7 +46,17 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     widget.store.removeListener(_onStore);
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  // app ditutup / dikeluarkan ke latar belakang -> backup jalan sendiri
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      AutoBackup.save(widget.store);
+    }
   }
 
   void _onStore() {
