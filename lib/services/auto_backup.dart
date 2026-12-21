@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 import '../state/app_store.dart';
+import 'backup_file.dart';
 
 /// Backup otomatis: tiap app ditutup, isi app (koleksi, progres, profil, pengaturan)
 /// ditulis ke file di folder app. Disimpan 2 versi: yang terbaru dan satu sebelumnya.
@@ -38,6 +39,7 @@ class AutoBackup {
 
   /// Tulis backup sekarang. Gagal = diam saja (bukan masalah besar).
   static Future<void> save(AppStore store) async {
+    await BackupFile.update(store.exportBackup());
     try {
       final d = await _dir();
       final f = File('${d.path}${Platform.pathSeparator}$_file');
