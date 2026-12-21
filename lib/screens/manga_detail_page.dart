@@ -266,7 +266,7 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
     ].where((e) => e.isNotEmpty).join(' • ');
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 5),
       child: Opacity(
         // redup cuma kalau sudah tamat dibaca
         opacity: done ? 0.45 : 1,
@@ -274,7 +274,7 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
           color: g.sf,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
             side: BorderSide(color: g.ln),
           ),
           child: InkWell(
@@ -282,7 +282,7 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
             onLongPress: () => rs.toggleRead(m.id, c.id),
             onSecondaryTap: () => rs.toggleRead(m.id, c.id),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
               child: Row(
                 children: [
                   Expanded(
@@ -291,7 +291,7 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
                       children: [
                         Text(
                           c.label,
-                          maxLines: 2,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             color: g.tx,
@@ -327,8 +327,8 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
     final on = Theme.of(context).colorScheme.onPrimary;
     return Positioned(
       right: 16,
-      // di atas navigasi mengambang (tinggi 80 + jarak 10)
-      bottom: 102 + MediaQuery.of(context).viewPadding.bottom,
+      // navigasi bawah sudah disembunyikan di halaman judul, jadi tombol turun
+      bottom: 20 + MediaQuery.of(context).viewPadding.bottom,
       child: Material(
         color: g.ac,
         elevation: 4,
@@ -397,10 +397,35 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
                   fontWeight: FontWeight.w800,
                 ),
               ),
-              const SizedBox(height: 6),
-              if (m.status.isNotEmpty)
-                Text(m.status, style: TextStyle(color: g.mu)),
-              Text('MangaDex', style: TextStyle(color: g.mu)),
+              const SizedBox(height: 8),
+              for (final r in <(String, String)>[
+                ('Pengarang', m.author),
+                ('Artis', m.artist == m.author ? '' : m.artist),
+                ('Status', m.status),
+                ('Sumber', mangaSiteName(m.id)),
+              ])
+                if (r.$2.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: '${r.$1}: ',
+                            style: TextStyle(
+                              color: g.mu,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          TextSpan(
+                            text: r.$2,
+                            style: TextStyle(color: g.tx),
+                          ),
+                        ],
+                      ),
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ),
             ],
           ),
         ),
@@ -408,37 +433,61 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
     ),
   );
 
-  Widget _actions(Manga m, bool fav, GColors g) => Padding(
-    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-    child: Wrap(
-      spacing: 10,
-      runSpacing: 8,
-      children: [
-        OutlinedButton.icon(
-          onPressed: () => widget.store.toggleFavManga(m),
-          icon: Icon(
-            fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-            size: 18,
+  // 3 tombol ikon: favorit, buka di web, dan logo web sumber
+  Widget _actions(Manga m, bool fav, GColors g) {
+    final web = mangaWebUrl(m.id);
+    final host = Uri.tryParse(web)?.host ?? '';
+    ButtonStyle st(bool on) => IconButton.styleFrom(
+      foregroundColor: on ? g.ac : g.tx,
+      backgroundColor: on ? g.ac2 : null,
+      side: BorderSide(color: on ? g.ac : g.ln),
+      visualDensity: VisualDensity.compact,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+      child: Row(
+        children: [
+          IconButton.outlined(
+            tooltip: fav ? 'Hapus dari Koleksi' : 'Favorit',
+            style: st(fav),
+            onPressed: () => widget.store.toggleFavManga(m),
+            icon: Icon(
+              fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            ),
           ),
-          label: Text(fav ? 'Difavoritkan' : 'Favorit'),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: fav ? g.ac : g.tx,
-            backgroundColor: fav ? g.ac2 : null,
-            side: BorderSide(color: fav ? g.ac : g.ln),
+          const SizedBox(width: 8),
+          IconButton.outlined(
+            tooltip: 'Buka di web',
+            style: st(false),
+            onPressed: () => openUrl(web),
+            icon: const Icon(Icons.public_rounded),
           ),
-        ),
-        OutlinedButton.icon(
-          onPressed: () => openUrl(mangaWebUrl(m.id)),
-          icon: const Icon(Icons.open_in_new_rounded, size: 18),
-          label: Text(mangaSiteName(m.id)),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: g.tx,
-            side: BorderSide(color: g.ln),
+          const SizedBox(width: 8),
+          Tooltip(
+            message: mangaSiteName(m.id),
+            child: Container(
+              width: 40,
+              height: 40,
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: g.ln),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: Image.network(
+                  'https://www.google.com/s2/favicons?domain=$host&sz=64',
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) =>
+                      Icon(Icons.language_rounded, size: 18, color: g.mu),
+                ),
+              ),
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 
   Widget _desc(Manga m, GColors g) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
