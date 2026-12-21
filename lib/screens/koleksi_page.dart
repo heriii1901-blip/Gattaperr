@@ -213,22 +213,13 @@ class _KoleksiPageState extends State<KoleksiPage>
               tooltip: 'Lainnya',
               icon: const Icon(Icons.more_vert_rounded),
               onSelected: (v) {
-                if (v == 'refresh') {
-                  _refresh();
-                } else if (v.startsWith('cols:')) {
-                  widget.store.setGridCols(
-                    'koleksi',
-                    int.parse(v.substring(5)),
-                  );
-                }
+                if (v == 'refresh') _refresh();
               },
               itemBuilder: (_) => [
                 PopupMenuItem<String>(
                   value: 'refresh',
                   child: Text('Perbarui $kNameKoleksi'),
                 ),
-                const PopupMenuDivider(),
-                ...gridColsMenuItems(widget.store.gridKoleksi),
               ],
             ),
           ],
