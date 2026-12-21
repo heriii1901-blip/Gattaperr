@@ -11,7 +11,6 @@ import '../state/search_model.dart';
 import '../theme.dart';
 import '../widgets/cat_pills.dart';
 import '../widgets/common.dart';
-import '../widgets/media_grid.dart' show gridColsMenuItems;
 import '../widgets/search_results.dart';
 import 'anime_detail_page.dart';
 import 'manga_detail_page.dart';
@@ -150,8 +149,6 @@ class _CariPageState extends State<CariPage> {
         _sorts[_cat] = 'match';
       });
       _run();
-    } else if (v.startsWith('cols:')) {
-      widget.store.setGridCols('cari', int.parse(v.substring(5)));
     } else if (v.startsWith('sort:')) {
       setState(() => _sorts[_cat] = v.substring(5));
       _run();
@@ -215,8 +212,6 @@ class _CariPageState extends State<CariPage> {
               checked: _curSort == e.key,
               child: Text(e.value),
             ),
-          const PopupMenuDivider(),
-          ...gridColsMenuItems(widget.store.gridCari),
           const PopupMenuDivider(),
           const PopupMenuItem<String>(
             value: 'reload',
