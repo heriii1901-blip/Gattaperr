@@ -11,7 +11,7 @@ class MangaCache {
   static const _freshDone = Duration(days: 7); // judul tamat jarang berubah
 
   static Future<Manga?> detail(String id) async {
-    final j = await DiskCache.get('mdet:$id', _keep);
+    final j = await DiskCache.get('mdet2:$id', _keep); // mdet2 = sudah ada pengarang
     if (j is! Map) return null;
     try {
       return Manga(
@@ -21,6 +21,8 @@ class MangaCache {
         status: '${j['s']}',
         description: '${j['d']}',
         genres: [for (final g in (j['g'] as List? ?? const [])) '$g'],
+        author: '${j['a'] ?? ''}',
+        artist: '${j['ar'] ?? ''}',
       );
     } catch (_) {
       return null;
@@ -28,7 +30,7 @@ class MangaCache {
   }
 
   static Future<void> saveDetail(String id, Manga m) => DiskCache.put(
-    'mdet:$id',
+    'mdet2:$id',
     {
       'id': m.id,
       't': m.title,
@@ -36,6 +38,8 @@ class MangaCache {
       's': m.status,
       'd': m.description,
       'g': m.genres,
+      'a': m.author,
+      'ar': m.artist,
     },
   );
 
