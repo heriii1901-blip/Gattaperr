@@ -82,12 +82,12 @@ class TerbaruPage extends StatelessWidget {
                       child: Row(
                         children: [
                           SizedBox(
-                            width: 52,
-                            height: 74,
+                            width: 42,
+                            height: 58,
                             child: CoverBox(
                               name: u.title,
                               url: u.cover,
-                              radius: 10,
+                              radius: 6,
                             ),
                           ),
                           const SizedBox(width: 12),
@@ -97,20 +97,28 @@ class TerbaruPage extends StatelessWidget {
                               children: [
                                 Text(
                                   u.title,
-                                  maxLines: 2,
+                                  maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w700,
                                     fontSize: 14,
                                   ),
                                 ),
-                                const SizedBox(height: 2),
+                                const SizedBox(height: 3),
+                                // anime: "Eps 5", manga: "Bab 5"
                                 Text(
-                                  '${u.label} • ${ago(u.ts)}',
+                                  u.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: TextStyle(fontSize: 12, color: g.mu),
                                 ),
                               ],
                             ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            ago(u.ts),
+                            style: TextStyle(fontSize: 11, color: g.mu),
                           ),
                         ],
                       ),
