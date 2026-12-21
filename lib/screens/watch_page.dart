@@ -55,11 +55,20 @@ class _WatchPageState extends State<WatchPage> {
     SystemChrome.setEnabledSystemUIMode(
       v ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
     );
-    SystemChrome.setPreferredOrientations(
-      v
-          ? [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
-          : DeviceOrientation.values,
-    );
+    if (v) {
+      // paksa HP miring dulu (satu arah), baru boleh dibalik kiri/kanan
+      SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft]);
+      Future<void>.delayed(const Duration(milliseconds: 700), () {
+        if (_fs) {
+          SystemChrome.setPreferredOrientations([
+            DeviceOrientation.landscapeLeft,
+            DeviceOrientation.landscapeRight,
+          ]);
+        }
+      });
+    } else {
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    }
   }
 
   void _setFs(bool v) {
@@ -77,6 +86,58 @@ class _WatchPageState extends State<WatchPage> {
   void _say(String t) => ScaffoldMessenger.of(
     context,
   ).showSnackBar(SnackBar(content: Text(t)));
+
+  // Nomor episode sebelum (-1) / sesudah (+1) episode yang lagi diputar
+  int? _near(int d) {
+    final nos = [for (final e in widget.eps) e.no]..sort();
+    final i = nos.indexOf(_ep);
+    final j = i + d;
+    return (i < 0 || j < 0 || j >= nos.length) ? null : nos[j];
+  }
+
+  // Kualitas dibaca dari nama server (mis. "720p"). Kosong kalau sumbernya tidak menyebut.
+  String? _qOf(Map<String, String> m) {
+    final r = RegExp(
+      r'(\d{3,4})\s*p',
+      caseSensitive: false,
+    ).firstMatch('${m['name']}');
+    return r == null ? null : '${r.group(1)}p';
+  }
+
+  void _quality(OtakuStream s) {
+    final by = <String, Map<String, String>>{};
+    for (final m in s.mirrors) {
+      if ((m['url'] ?? '').isEmpty) continue;
+      final q = _qOf(m);
+      if (q != null) by.putIfAbsent(q, () => m);
+    }
+    if (by.isEmpty) {
+      _say('Sumber ini belum kasih pilihan kualitas. Coba ganti Stream.');
+      return;
+    }
+    int n(String q) => int.parse(q.replaceAll('p', ''));
+    final qs = by.keys.toList()..sort((a, b) => n(b).compareTo(n(a)));
+    final now = _override ?? s.streamUrl;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => ListView(
+        shrinkWrap: true,
+        children: [
+          for (final q in qs)
+            ListTile(
+              leading: const Icon(Icons.high_quality_rounded),
+              title: Text(q),
+              selected: by[q]!['url'] == now,
+              onTap: () {
+                Navigator.pop(context);
+                setState(() => _override = by[q]!['url']);
+              },
+            ),
+        ],
+      ),
+    );
+  }
 
   void _download(OtakuStream s) => showModalBottomSheet<void>(
     context: context,
@@ -96,30 +157,38 @@ class _WatchPageState extends State<WatchPage> {
   );
 
   void _servers(OtakuStream s) {
-    // situs yang gagal ikut ditampilkan beserta alasannya
+    // nama asal situs disembunyikan: semua server diberi nomor Stream 1, 2, 3, dst.
+    final ok = [
+      for (final m in s.mirrors)
+        if ((m['url'] ?? '').isNotEmpty) m,
+    ];
+    final bad = [
+      for (final m in s.mirrors)
+        if ((m['url'] ?? '').isEmpty) m,
+    ];
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
       builder: (_) => ListView(
+        shrinkWrap: true,
         children: [
-          for (final m in s.mirrors)
-            if ((m['url'] ?? '').isNotEmpty)
-              ListTile(
-                leading: const Icon(Icons.dns_rounded),
-                title: Text(m['name'] ?? 'Server'),
-                selected: (_override ?? s.streamUrl) == m['url'],
-                onTap: () {
-                  Navigator.pop(context);
-                  setState(() => _override = m['url']);
-                },
-              )
-            else
-              ListTile(
-                enabled: false,
-                leading: const Icon(Icons.error_outline_rounded),
-                title: Text('${m['name']} gagal'),
-                subtitle: Text(m['error'] ?? ''),
-              ),
+          for (final (i, m) in ok.indexed)
+            ListTile(
+              leading: const Icon(Icons.dns_rounded),
+              title: Text('Stream ${i + 1}'),
+              selected: (_override ?? s.streamUrl) == m['url'],
+              onTap: () {
+                Navigator.pop(context);
+                setState(() => _override = m['url']);
+              },
+            ),
+          for (final m in bad)
+            ListTile(
+              enabled: false,
+              leading: const Icon(Icons.error_outline_rounded),
+              title: const Text('Stream tidak tersedia'),
+              subtitle: Text(m['error'] ?? ''),
+            ),
         ],
       ),
     );
@@ -139,7 +208,7 @@ class _WatchPageState extends State<WatchPage> {
       },
       child: Scaffold(
         backgroundColor: _fs ? Colors.black : null,
-        appBar: _fs ? null : AppBar(title: Text('Episode $_ep')),
+        appBar: _fs ? null : AppBar(title: Text('Eps $_ep')),
         body: FutureBuilder<OtakuStream>(
           future: _f,
           builder: (context, snap) {
@@ -208,8 +277,7 @@ class _WatchPageState extends State<WatchPage> {
             ActionChip(
               avatar: const Icon(Icons.high_quality_rounded),
               label: const Text('Kualitas'),
-              onPressed: () =>
-                  _say('Pilihan kualitas belum ada. Coba menu di pemutar.'),
+              onPressed: s == null ? null : () => _quality(s),
             ),
             ActionChip(
               avatar: const Icon(Icons.dns_rounded),
@@ -268,6 +336,30 @@ class _WatchPageState extends State<WatchPage> {
             child: Text(_full ? 'Sembunyikan' : 'Selengkapnya'),
           ),
         ),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _near(-1) == null
+                    ? null
+                    : () => setState(() => _play(_near(-1)!)),
+                icon: const Icon(Icons.skip_previous_rounded, size: 18),
+                label: const Text('Eps sebelumnya'),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _near(1) == null
+                    ? null
+                    : () => setState(() => _play(_near(1)!)),
+                icon: const Icon(Icons.skip_next_rounded, size: 18),
+                label: const Text('Eps berikutnya'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
         ListenableBuilder(
           listenable: WatchStore.instance,
           builder: (context, _) => GridView.count(
@@ -287,12 +379,13 @@ class _WatchPageState extends State<WatchPage> {
   Widget _pill(int no, GColors g) {
     final w = WatchStore.instance.get(widget.anime.aid, no);
     final done = w?.done ?? false;
+    final seen = done || (w?.seen ?? false) || (w?.progress ?? 0) > 0;
     return Opacity(
-      opacity: done && no != _ep ? .45 : 1,
+      opacity: seen && no != _ep ? .45 : 1,
       child: Material(
         color: no == _ep ? g.ac2 : g.sf,
         clipBehavior: Clip.antiAlias,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(8),
         child: InkWell(
           onTap: () => setState(() => _play(no)),
           child: Column(
