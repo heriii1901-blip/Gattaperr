@@ -27,7 +27,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   late String _mode = ReadStore.instance.modeOf(widget.manga.id);
   List<String> _pages = [];
   String _status = 'loading'; // loading | done | error
-  bool _ui = true;
+  bool _ui = false; // menu muncul kalau layar diketuk
   bool _marked = false;
   int _page = 0; // 0-based
   PageController? _pc;
@@ -152,6 +152,21 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       duration: const Duration(milliseconds: 200),
       curve: Curves.easeOut,
     );
+  }
+
+  // geser bar progres -> loncat ke halaman p (0-based)
+  void _seek(int p) {
+    if (_pages.isEmpty) return;
+    final t = p.clamp(0, _pages.length - 1);
+    if (_mode == 'webtoon') {
+      if (_sc.hasClients) {
+        final max = _sc.position.maxScrollExtent;
+        _sc.jumpTo(_pages.length > 1 ? max * t / (_pages.length - 1) : 0);
+      }
+    } else {
+      _pc?.jumpToPage(t);
+    }
+    setState(() => _page = t);
   }
 
   void _tap(TapUpDetails d) {
@@ -353,48 +368,117 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     ),
   );
 
-  Widget _bottomBar() => Positioned(
-    bottom: 0,
-    left: 0,
-    right: 0,
-    child: IgnorePointer(
-      ignoring: !_ui,
-      child: AnimatedOpacity(
-        opacity: _ui ? 1 : 0,
-        duration: const Duration(milliseconds: 180),
-        child: Container(
-          color: Colors.black.withValues(alpha: .78),
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.paddingOf(context).bottom,
-          ),
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: 'Chapter sebelumnya',
-                icon: const Icon(Icons.skip_previous_rounded, color: Colors.white),
-                onPressed: _idx > 0 ? () => _goChapter(-1) : null,
-              ),
-              Expanded(
-                child: Center(
-                  child: Text(
-                    _status == 'done' ? '${_page + 1} / ${_pages.length}' : '',
-                    style: const TextStyle(color: Colors.white),
+  // Bar bawah ala Tachiyomi: tombol chapter di kiri-kanan bar progres.
+  // Muncul/hilang kalau layar diketuk (bukan saat digeser).
+  Widget _bottomBar() {
+    final rtl = _mode == 'rtl';
+    final prevOk = _idx > 0;
+    final nextOk = _idx + 1 < widget.chapters.length;
+    final total = _pages.length;
+    final ready = _status == 'done' && total > 0;
+    const bg = Color(0xC7000000);
+
+    Widget side(IconData icon, bool ok, int d, String tip) => Material(
+      color: bg,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: IconButton(
+        tooltip: tip,
+        icon: Icon(icon, color: ok ? Colors.white : Colors.white30),
+        onPressed: ok ? () => _goChapter(d) : null,
+      ),
+    );
+
+    return Positioned(
+      bottom: 0,
+      left: 0,
+      right: 0,
+      child: IgnorePointer(
+        ignoring: !_ui,
+        child: AnimatedOpacity(
+          opacity: _ui ? 1 : 0,
+          duration: const Duration(milliseconds: 180),
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              12,
+              0,
+              12,
+              10 + MediaQuery.paddingOf(context).bottom,
+            ),
+            child: Row(
+              children: [
+                // manga RTL: arah dibalik, chapter berikutnya ada di kiri
+                side(
+                  rtl ? Icons.skip_next_rounded : Icons.skip_previous_rounded,
+                  rtl ? nextOk : prevOk,
+                  rtl ? 1 : -1,
+                  rtl ? 'Chapter berikutnya' : 'Chapter sebelumnya',
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Container(
+                    height: 48,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                    child: Row(
+                      children: [
+                        Text(
+                          ready ? '${rtl ? total : _page + 1}' : '',
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        Expanded(
+                          child: Directionality(
+                            textDirection: rtl
+                                ? TextDirection.rtl
+                                : TextDirection.ltr,
+                            child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 3,
+                                thumbShape: const RoundSliderThumbShape(
+                                  enabledThumbRadius: 6,
+                                ),
+                                overlayShape: SliderComponentShape.noOverlay,
+                                activeTrackColor: Colors.white,
+                                inactiveTrackColor: Colors.white24,
+                                thumbColor: Colors.white,
+                              ),
+                              child: Slider(
+                                value: ready
+                                    ? _page.clamp(0, total - 1).toDouble()
+                                    : 0,
+                                min: 0,
+                                max: total > 1 ? (total - 1).toDouble() : 1,
+                                onChanged: ready && total > 1
+                                    ? (v) => _seek(v.round())
+                                    : null,
+                              ),
+                            ),
+                          ),
+                        ),
+                        Text(
+                          ready ? '${rtl ? _page + 1 : total}' : '',
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: 'Chapter berikutnya',
-                icon: const Icon(Icons.skip_next_rounded, color: Colors.white),
-                onPressed: _idx + 1 < widget.chapters.length
-                    ? () => _goChapter(1)
-                    : null,
-              ),
-            ],
+                const SizedBox(width: 8),
+                side(
+                  rtl ? Icons.skip_previous_rounded : Icons.skip_next_rounded,
+                  rtl ? prevOk : nextOk,
+                  rtl ? -1 : 1,
+                  rtl ? 'Chapter sebelumnya' : 'Chapter berikutnya',
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Satu gambar halaman. Gagal dimuat -> ketuk untuk ulang.
