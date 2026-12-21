@@ -70,6 +70,8 @@ class Shinigami extends MangaSite {
         _ => '',
       },
       description: desc,
+      author: names('Author').join(', '),
+      artist: names('Artist').join(', '),
       genres: [...names('Genre'), ...names('Format')],
     );
   }
