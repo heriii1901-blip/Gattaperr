@@ -6,6 +6,8 @@ class Manga {
   final String status;
   final String description;
   final List<String> genres;
+  final String author;
+  final String artist;
   const Manga({
     required this.id,
     required this.title,
@@ -13,6 +15,8 @@ class Manga {
     this.status = '',
     this.description = '',
     this.genres = const [],
+    this.author = '',
+    this.artist = '',
   });
 }
 
