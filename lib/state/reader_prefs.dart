@@ -21,6 +21,7 @@ class ReaderPrefs extends ChangeNotifier {
   bool showPage = true;
   bool gray = false;
   bool invert = false;
+  bool crop = false;
 
   Future<void> _load() async {
     final s = _sp = await SharedPreferences.getInstance();
@@ -35,6 +36,7 @@ class ReaderPrefs extends ChangeNotifier {
     showPage = s.getBool('reader:showPage') ?? showPage;
     gray = s.getBool('reader:gray') ?? gray;
     invert = s.getBool('reader:invert') ?? invert;
+    crop = s.getBool('reader:crop') ?? crop;
     notifyListeners();
   }
 
@@ -54,6 +56,7 @@ class ReaderPrefs extends ChangeNotifier {
       s.setBool('reader:showPage', showPage);
       s.setBool('reader:gray', gray);
       s.setBool('reader:invert', invert);
+      s.setBool('reader:crop', crop);
     }
     notifyListeners();
   }
