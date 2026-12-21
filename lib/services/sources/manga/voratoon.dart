@@ -96,6 +96,7 @@ class VoraToon extends MangaSite {
       cover: '${d['coverImage'] ?? ''}',
       status: statusId('${d['status'] ?? ''}'),
       description: '${d['synopsis'] ?? ''}'.trim(),
+      author: d['author'] is String ? (d['author'] as String).trim() : '',
       genres: [
         for (final g in (d['genres'] as List? ?? const []))
           if (g is Map && g['data'] is Map) '${(g['data'] as Map)['name']}',
