@@ -50,9 +50,17 @@ String _status(Object? s) => switch ('$s') {
 Manga _manga(Map d) {
   final a = (d['attributes'] as Map?) ?? const {};
   var file = '';
+  final authors = <String>{};
+  final artists = <String>{};
   for (final r in (d['relationships'] as List?) ?? const []) {
-    if (r is Map && r['type'] == 'cover_art') {
-      file = '${(r['attributes'] as Map?)?['fileName'] ?? ''}';
+    if (r is! Map) continue;
+    final at = (r['attributes'] as Map?) ?? const {};
+    if (r['type'] == 'cover_art') {
+      file = '${at['fileName'] ?? ''}';
+    } else if (r['type'] == 'author' && '${at['name'] ?? ''}'.isNotEmpty) {
+      authors.add('${at['name']}');
+    } else if (r['type'] == 'artist' && '${at['name'] ?? ''}'.isNotEmpty) {
+      artists.add('${at['name']}');
     }
   }
   final genres = <String>[];
@@ -71,6 +79,8 @@ Manga _manga(Map d) {
     status: _status(a['status']),
     description: _pick(a['description'], const ['id', 'en']),
     genres: genres,
+    author: authors.join(', '),
+    artist: artists.join(', '),
   );
 }
 
@@ -90,7 +100,9 @@ Future<List<Manga>> mdSearch(String q, {int page = 0}) async {
 }
 
 Future<Manga> mdDetail(String id) async {
-  final j = await _get('/manga/$id', {'includes[]': 'cover_art'});
+  final j = await _get('/manga/$id', {
+    'includes[]': ['cover_art', 'author', 'artist'],
+  });
   return _manga(j['data'] as Map);
 }
 
