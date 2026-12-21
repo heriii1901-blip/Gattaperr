@@ -293,7 +293,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
                     child: Row(
                       children: [
                         Text(
-                          total > 0 ? '$total episode' : 'Episode',
+                          total > 0 ? '$total eps' : 'Eps',
                           style: TextStyle(
                             color: g.tx,
                             fontSize: 16,
@@ -318,7 +318,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
                     builder: (context, c) => SliverGrid.builder(
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: c.crossAxisExtent >= 900 ? 4 : 3,
-                        mainAxisExtent: 58,
+                        mainAxisExtent: 44,
                         crossAxisSpacing: 8,
                         mainAxisSpacing: 8,
                       ),
