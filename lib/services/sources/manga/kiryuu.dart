@@ -183,6 +183,8 @@ class Kiryuu extends MangaSite {
       status: statusId(_terms(m, 'status').join(' ')),
       description: desc,
       genres: {..._terms(m, 'genre'), ..._terms(m, 'type')}.toList(),
+      author: _terms(m, 'author').join(', '),
+      artist: _terms(m, 'artist').join(', '),
     );
   }
 
