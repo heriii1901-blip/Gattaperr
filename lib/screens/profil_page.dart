@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../services/auto_backup.dart';
+import '../services/backup_file.dart';
 import '../state/app_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -124,6 +125,22 @@ class ProfilPage extends StatelessWidget {
                 style: TextStyle(color: GColors.of(context).mu, fontSize: 13),
               ),
               const SizedBox(height: 14),
+              if (BackupFile.supported) ...[
+                _Menu(
+                  'Buat file backup otomatis',
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    _createBackupFile(context);
+                  },
+                ),
+                _Menu(
+                  'Pulihkan & sambungkan file backup',
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    _doRestore(context, link: true);
+                  },
+                ),
+              ],
               _Menu(
                 'Buat backup',
                 onTap: () {
@@ -187,10 +204,30 @@ class ProfilPage extends StatelessWidget {
     }
   }
 
-  Future<void> _doRestore(BuildContext context, {bool auto = false}) async {
+  Future<void> _createBackupFile(BuildContext context) async {
+    final msg = ScaffoldMessenger.of(context);
+    try {
+      final uri = await BackupFile.create();
+      if (uri == null) return;
+      await BackupFile.write(uri, store.exportBackup());
+      await BackupFile.use(uri);
+      msg.showSnackBar(
+        const SnackBar(content: Text('File backup tersambung')),
+      );
+    } catch (e) {
+      msg.showSnackBar(SnackBar(content: Text('Backup gagal: $e')));
+    }
+  }
+
+  Future<void> _doRestore(
+    BuildContext context, {
+    bool auto = false,
+    bool link = false,
+  }) async {
     final msg = ScaffoldMessenger.of(context);
     try {
       dynamic j;
+      String? uri;
       if (auto) {
         j = await AutoBackup.read();
         if (j == null) {
@@ -199,6 +236,10 @@ class ProfilPage extends StatelessWidget {
           );
           return;
         }
+      } else if (link) {
+        uri = await BackupFile.pick();
+        if (uri == null) return;
+        j = jsonDecode(await BackupFile.read(uri));
       } else {
         final f = await FilePicker.pickFile();
         if (f == null) return; // dibatalkan
@@ -233,6 +274,7 @@ class ProfilPage extends StatelessWidget {
       );
       if (ok != true) return;
       await store.importBackup(j);
+      if (uri != null) await BackupFile.use(uri);
       msg.showSnackBar(
         const SnackBar(content: Text('Backup berhasil dipulihkan')),
       );
