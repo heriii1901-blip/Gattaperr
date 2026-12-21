@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../services/auto_backup.dart';
 import '../state/app_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -137,6 +138,25 @@ class ProfilPage extends StatelessWidget {
                   _doRestore(context);
                 },
               ),
+              _Menu(
+                'Pulihkan dari backup otomatis',
+                onTap: () {
+                  Navigator.pop(sheet);
+                  _doRestore(context, auto: true);
+                },
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Backup otomatis jalan sendiri tiap app ditutup (2 versi terakhir). Lokasi:',
+                style: TextStyle(color: GColors.of(context).mu, fontSize: 12),
+              ),
+              FutureBuilder<String>(
+                future: AutoBackup.folder(),
+                builder: (_, s) => Text(
+                  s.data ?? '',
+                  style: TextStyle(color: GColors.of(context).mu, fontSize: 11),
+                ),
+              ),
             ],
           ),
         ),
@@ -167,12 +187,23 @@ class ProfilPage extends StatelessWidget {
     }
   }
 
-  Future<void> _doRestore(BuildContext context) async {
+  Future<void> _doRestore(BuildContext context, {bool auto = false}) async {
     final msg = ScaffoldMessenger.of(context);
     try {
-      final f = await FilePicker.pickFile();
-      if (f == null) return; // dibatalkan
-      final j = jsonDecode(utf8.decode(await f.readAsBytes()));
+      dynamic j;
+      if (auto) {
+        j = await AutoBackup.read();
+        if (j == null) {
+          msg.showSnackBar(
+            const SnackBar(content: Text('Belum ada backup otomatis')),
+          );
+          return;
+        }
+      } else {
+        final f = await FilePicker.pickFile();
+        if (f == null) return; // dibatalkan
+        j = jsonDecode(utf8.decode(await f.readAsBytes()));
+      }
       if (j is! Map<String, dynamic> || j['app'] != 'gattaper') {
         msg.showSnackBar(
           const SnackBar(content: Text('Itu bukan file backup Gattaper')),
