@@ -45,6 +45,7 @@ dependencies:
   cached_network_image: ^3.4.1
   flutter_cache_manager: ^3.4.1
   path_provider: ^2.1.5
+  device_preview: ^3.0.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
