@@ -1,6 +1,5 @@
-import 'package:device_preview/device_preview.dart';
-import 'package:device_preview/presets.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_shell.dart';
@@ -10,11 +9,6 @@ import 'state/app_store.dart';
 import 'theme.dart';
 
 Future<void> main() async {
-  // Bingkai HP hanya saat tes di Windows. Harus sebelum ensureInitialized.
-  if (!kReleaseMode && defaultTargetPlatform == TargetPlatform.windows) {
-    DevicePreview.enable();
-    await DevicePreview.controller.applyPreset(DevicePresets.galaxyS25);
-  }
   WidgetsFlutterBinding.ensureInitialized();
   await SitePrefs.load();
   final store = await AppStore.load();
@@ -39,6 +33,49 @@ class GattaperApp extends StatelessWidget {
       darkTheme: buildTheme(Brightness.dark),
       themeMode: store.themeMode,
       home: HomeShell(store: store),
+      // Supaya list bisa digeser pakai mouse
+      scrollBehavior: const MaterialScrollBehavior().copyWith(
+        dragDevices: {PointerDeviceKind.touch, PointerDeviceKind.mouse},
+      ),
+      builder: (context, child) {
+        if (kReleaseMode || defaultTargetPlatform != TargetPlatform.windows) {
+          return child!;
+        }
+        const layar = Size(360, 780); // ubah kalau mau ukuran HP lain
+        const aman = EdgeInsets.only(top: 32, bottom: 20);
+        return ColoredBox(
+          color: const Color(0xFF202024),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF000000),
+                    borderRadius: BorderRadius.circular(44),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(34),
+                    child: SizedBox.fromSize(
+                      size: layar,
+                      child: MediaQuery(
+                        data: MediaQuery.of(context).copyWith(
+                          size: layar,
+                          padding: aman,
+                          viewPadding: aman,
+                        ),
+                        child: child!,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     ),
   );
 }
