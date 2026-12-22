@@ -1,3 +1,6 @@
+import 'package:device_preview/device_preview.dart';
+import 'package:device_preview/presets.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_shell.dart';
@@ -7,6 +10,11 @@ import 'state/app_store.dart';
 import 'theme.dart';
 
 Future<void> main() async {
+  // Bingkai HP hanya saat tes di Windows. Harus sebelum ensureInitialized.
+  if (!kReleaseMode && defaultTargetPlatform == TargetPlatform.windows) {
+    DevicePreview.enable();
+    await DevicePreview.controller.applyPreset(DevicePresets.galaxyS25);
+  }
   WidgetsFlutterBinding.ensureInitialized();
   await SitePrefs.load();
   final store = await AppStore.load();
