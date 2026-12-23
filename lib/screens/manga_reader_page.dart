@@ -14,7 +14,15 @@ import '../state/reader_prefs.dart';
 /// Mode: ltr, rtl, vertical (per halaman), webtoon, gap (webtoon berjarak).
 /// Mode baca dan pengaturan lain (ReaderPrefs) berlaku untuk semua judul.
 /// Cubit untuk zoom.
+/// Chapter menyambung: chapter berikutnya dimuat otomatis menjelang akhir.
 const _panel = Color(0xF022242B);
+
+/// Satu chapter yang sudah dimuat di reader.
+class _Seg {
+  final int ch; // indeks di daftar chapter
+  final List<String> pages;
+  _Seg(this.ch, this.pages);
+}
 
 class MangaReaderPage extends StatefulWidget {
   final Manga manga;
@@ -34,7 +42,15 @@ class MangaReaderPage extends StatefulWidget {
 class _MangaReaderPageState extends State<MangaReaderPage> {
   late int _idx = widget.index;
   late String _mode = ReaderPrefs.instance.mode;
-  List<String> _pages = [];
+  // Urutan item di reader: halaman chapter A, kartu pemisah, halaman B, dst.
+  final List<_Seg> _segs = [];
+  int _seg = 0; // chapter yang sedang dilihat (indeks _segs)
+  bool _appending = false;
+  bool _appendError = false;
+  final Map<int, GlobalKey> _keys = {}; // posisi item di mode webtoon
+  final GlobalKey _listKey = GlobalKey();
+  bool _seeking = false;
+  int _seekId = 0;
   String _status = 'loading'; // loading | done | error
   bool _ui = false; // menu muncul kalau layar diketuk
   bool _marked = false;
@@ -55,6 +71,24 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
   bool get _lock => _zoomed || _fingers > 1;
   Color get _bg => const [Colors.black, Color(0xFF2B2B2B), Colors.white][_prefs.bg];
   Color get _fg => _prefs.bg == 2 ? Colors.black : Colors.white;
+
+  List<String> get _pages => _seg < _segs.length ? _segs[_seg].pages : const [];
+  int get _count => _segs.fold(0, (n, s) => n + s.pages.length + 1);
+
+  // posisi item pertama milik chapter ke-s
+  int _baseOf(int s) =>
+      _segs.take(s).fold(0, (n, x) => n + x.pages.length + 1);
+
+  // posisi item -> (chapter, halaman). halaman == jumlah halaman: kartu pemisah
+  (int, int) _at(int flat) {
+    var rest = flat;
+    for (var s = 0; s < _segs.length; s++) {
+      final n = _segs[s].pages.length;
+      if (rest <= n) return (s, rest);
+      rest -= n + 1;
+    }
+    return (_segs.length - 1, _segs.last.pages.length);
+  }
 
   @override
   void initState() {
@@ -210,10 +244,16 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     rs.open(widget.manga, c);
     _marked = false;
     _zoom.value = Matrix4.identity();
+    _seekId++;
+    _seeking = false;
     setState(() {
       _status = 'loading';
-      _pages = [];
+      _segs.clear();
+      _keys.clear();
+      _seg = 0;
       _page = 0;
+      _appending = false;
+      _appendError = false;
     });
     try {
       final p = await mangaPages(c.id);
@@ -222,18 +262,56 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
       final start = resume.clamp(0, p.length - 1);
       final old = _pc;
       setState(() {
-        _pages = p;
+        _segs.add(_Seg(_idx, p));
         _page = start;
         _pc = PageController(initialPage: start);
         _status = 'done';
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         old?.dispose();
-        if (_sc.hasClients) _sc.jumpTo(0);
+        if (!mounted || gen != _gen) return;
+        if (_strip && start > 0) {
+          _seekStrip(start);
+        } else if (_sc.hasClients) {
+          _sc.jumpTo(0);
+        }
+        _maybeAppend(start);
       });
     } catch (_) {
       if (!mounted || gen != _gen) return;
       setState(() => _status = 'error');
+    }
+  }
+
+  // menjelang akhir chapter terakhir yang dimuat -> ambil chapter berikutnya
+  void _maybeAppend(int page) {
+    if (_appendError || _segs.isEmpty || _seg != _segs.length - 1) return;
+    if (page >= _pages.length - 4) _append();
+  }
+
+  Future<void> _append() async {
+    if (_appending || _segs.isEmpty) return;
+    final next = _segs.last.ch + 1;
+    if (next >= widget.chapters.length) return;
+    final gen = _gen;
+    setState(() {
+      _appending = true;
+      _appendError = false;
+    });
+    try {
+      final p = await mangaPages(widget.chapters[next].id);
+      if (!mounted || gen != _gen) return;
+      if (p.isEmpty) throw Exception('kosong');
+      setState(() {
+        _segs.add(_Seg(next, p));
+        _appending = false;
+      });
+    } catch (_) {
+      if (!mounted || gen != _gen) return;
+      setState(() {
+        _appending = false;
+        _appendError = true;
+      });
     }
   }
 
@@ -243,33 +321,96 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     ReadStore.instance.markRead(widget.manga.id, _ch.id);
   }
 
-  // webtoon: halaman diperkirakan dari posisi scroll
-  void _onScroll() {
-    if (!_strip || _pages.isEmpty || !_sc.hasClients) return;
-    final max = _sc.position.maxScrollExtent;
-    if (max <= 0) return;
-    final p = ((_sc.offset / max) * (_pages.length - 1)).round().clamp(
-      0,
-      _pages.length - 1,
-    );
-    if (p != _page) {
-      setState(() => _page = p);
+  // dipanggil tiap item yang sedang dilihat berubah
+  void _visit(int flat) {
+    if (_segs.isEmpty) return;
+    final (s, local) = _at(flat);
+    final seg = _segs[s];
+    final last = seg.pages.length - 1;
+    final p = local > last ? last : local;
+    final changed = seg.ch != _idx;
+    if (changed) {
+      // lewat ke chapter berikutnya: chapter lama dianggap selesai
+      if (seg.ch > _idx) _markRead();
+      _idx = seg.ch;
+      _marked = false;
+      ReadStore.instance.open(widget.manga, _ch);
+    }
+    if (changed || p != _page) {
+      setState(() {
+        _seg = s;
+        _page = p;
+      });
       ReadStore.instance.savePage(widget.manga.id, p);
     }
-    if (_sc.offset >= max - 40) _markRead();
+    if (local >= last) _markRead();
+    _maybeAppend(p);
+  }
+
+  // webtoon: halaman yang berada di tengah layar
+  void _onScroll() {
+    if (!_strip || _seeking || _segs.isEmpty || !_sc.hasClients) return;
+    final box = _listKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final mid = box.size.height / 2;
+    for (final e in _keys.entries) {
+      final item = e.value.currentContext?.findRenderObject() as RenderBox?;
+      if (item == null || !item.attached || !item.hasSize) continue;
+      final top = item.localToGlobal(Offset.zero, ancestor: box).dy;
+      if (top <= mid && mid < top + item.size.height) {
+        _visit(e.key);
+        return;
+      }
+    }
+  }
+
+  // loncat ke item tertentu di mode webtoon (tinggi gambar tidak seragam)
+  void _seekStrip(int flat) {
+    final id = ++_seekId;
+    var tries = 0;
+    _seeking = true;
+    void step() {
+      if (!mounted || id != _seekId) return;
+      if (!_sc.hasClients || ++tries > 30) {
+        _seeking = false;
+        return;
+      }
+      final target = _keys[flat]?.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(target);
+        _seeking = false;
+        return;
+      }
+      // belum dibangun: dekati dulu pakai item terdekat yang sudah ada
+      int? near;
+      for (final e in _keys.entries) {
+        if (e.value.currentContext == null) continue;
+        if (near == null || (e.key - flat).abs() < (near - flat).abs()) {
+          near = e.key;
+        }
+      }
+      if (near != null) {
+        final item = _keys[near]!.currentContext!.findRenderObject() as RenderBox;
+        final to = _sc.offset + (flat - near) * item.size.height;
+        _sc.jumpTo(to.clamp(0.0, _sc.position.maxScrollExtent));
+      }
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => step())
+        ..scheduleFrame();
+    }
+
+    step();
   }
 
   void _onPage(int i) {
-    final last = _pages.length - 1;
-    final p = i > last ? last : i;
     _zoom.value = Matrix4.identity();
-    setState(() => _page = p);
-    ReadStore.instance.savePage(widget.manga.id, p);
-    if (i >= last) _markRead();
-    for (final k in [i + 1, i + 2]) {
-      if (k <= last) {
+    _visit(i);
+    final (s, local) = _at(i);
+    final pages = _segs[s].pages;
+    for (final k in [local + 1, local + 2]) {
+      if (k < pages.length) {
         precacheImage(
-          NetworkImage(_pages[k], headers: mangaHeaders(widget.manga.id)),
+          NetworkImage(pages[k], headers: mangaHeaders(widget.manga.id)),
           context,
         ).catchError((Object _) {});
       }
@@ -280,17 +421,17 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     if (m == _mode) return;
     _prefs.update(() => _prefs.mode = m);
     final old = _pc;
-    final at = _page;
+    final at = _baseOf(_seg) + _page;
     _zoom.value = Matrix4.identity();
     setState(() {
       _mode = m;
-      if (!_strip && _pages.isNotEmpty) {
-        _pc = PageController(initialPage: at.clamp(0, _pages.length - 1));
+      if (!_strip && _segs.isNotEmpty) {
+        _pc = PageController(initialPage: at);
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       old?.dispose();
-      if (mounted && _strip) _seek(at);
+      if (mounted && _strip) _seekStrip(at);
     });
   }
 
@@ -317,7 +458,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     final pc = _pc;
     if (pc == null || !pc.hasClients) return;
     final t = (pc.page ?? _page.toDouble()).round() + d;
-    if (t < 0 || t > _pages.length) return; // _pages.length = kartu akhir chapter
+    if (t < 0 || t >= _count) return;
     pc.animateToPage(
       t,
       duration: const Duration(milliseconds: 200),
@@ -325,19 +466,19 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     );
   }
 
-  // geser bar progres -> loncat ke halaman p (0-based)
+  // geser bar progres -> loncat ke halaman p (0-based) di chapter ini
   void _seek(int p) {
     if (_pages.isEmpty) return;
     final t = p.clamp(0, _pages.length - 1);
-    if (_strip) {
-      if (_sc.hasClients) {
-        final max = _sc.position.maxScrollExtent;
-        _sc.jumpTo(_pages.length > 1 ? max * t / (_pages.length - 1) : 0);
-      }
-    } else {
-      _pc?.jumpToPage(t);
+    final flat = _baseOf(_seg) + t;
+    if (!_strip) {
+      _pc?.jumpToPage(flat);
+      return;
     }
+    _seekStrip(flat);
     setState(() => _page = t);
+    ReadStore.instance.savePage(widget.manga.id, t);
+    if (t == _pages.length - 1) _markRead();
   }
 
   // zona ketuk: -1 mundur, 1 maju, 0 buka menu
@@ -480,49 +621,59 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     final size = MediaQuery.sizeOf(context);
     final pad = size.width * _prefs.side / 100;
     return ListView.builder(
+      key: _listKey,
       controller: _sc,
       physics: _lock ? const NeverScrollableScrollPhysics() : null,
       padding: EdgeInsets.zero,
       cacheExtent: size.height * 3,
-      itemCount: _pages.length + 1,
-      itemBuilder: (_, i) => i < _pages.length
-          ? Padding(
-              padding: EdgeInsets.fromLTRB(
-                pad,
-                0,
-                pad,
-                _mode == 'gap' ? 16 : 0,
-              ),
-              child: _Pic(
-                key: ValueKey(_pages[i]),
-                crop: _prefs.crop,
-                sidesOnly: true,
-                url: _pages[i],
-                fill: true,
-                color: _fg,
-                headers: mangaHeaders(widget.manga.id),
-              ),
-            )
-          : _end(),
+      itemCount: _count,
+      itemBuilder: (_, i) {
+        final (s, local) = _at(i);
+        final pages = _segs[s].pages;
+        return KeyedSubtree(
+          key: _keys.putIfAbsent(i, GlobalKey.new),
+          child: local < pages.length
+              ? Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    pad,
+                    0,
+                    pad,
+                    _mode == 'gap' ? 16 : 0,
+                  ),
+                  child: _Pic(
+                    key: ValueKey(pages[local]),
+                    crop: _prefs.crop,
+                    sidesOnly: true,
+                    url: pages[local],
+                    fill: true,
+                    color: _fg,
+                    headers: mangaHeaders(widget.manga.id),
+                  ),
+                )
+              : _end(s),
+        );
+      },
     );
   }
 
   Widget _paged() {
     final wide = _prefs.fitWidth && _mode != 'vertical';
     return PageView.builder(
-      key: ValueKey('$_idx-$_mode'),
+      key: ValueKey('$_gen-$_mode'),
       controller: _pc,
       scrollDirection: _mode == 'vertical' ? Axis.vertical : Axis.horizontal,
       reverse: _mode == 'rtl',
       physics: _lock ? const NeverScrollableScrollPhysics() : null,
-      itemCount: _pages.length + 1,
+      itemCount: _count,
       onPageChanged: _onPage,
       itemBuilder: (_, i) {
-        if (i >= _pages.length) return _end();
+        final (s, local) = _at(i);
+        final pages = _segs[s].pages;
+        if (local >= pages.length) return _end(s);
         final pic = _Pic(
-          key: ValueKey(_pages[i]),
+          key: ValueKey(pages[local]),
           crop: _prefs.crop,
-          url: _pages[i],
+          url: pages[local],
           fill: wide,
           color: _fg,
           headers: mangaHeaders(widget.manga.id),
@@ -677,37 +828,52 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
     );
   }
 
-  // kartu di ujung chapter
-  Widget _end() {
-    final hasNext = _idx + 1 < widget.chapters.length;
+  // kartu pemisah antar chapter
+  Widget _end(int s) {
+    final ch = _segs[s].ch;
+    final hasNext = ch + 1 < widget.chapters.length;
+    final loaded = s + 1 < _segs.length;
+    final bold = TextStyle(
+      color: _fg,
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+    );
     return SizedBox(
-      height: 360,
+      height: 240,
       child: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              'Selesai: ${_ch.short}',
-              style: TextStyle(
-                color: _fg,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+            Text('Selesai: ${widget.chapters[ch].short}', style: bold),
             const SizedBox(height: 14),
-            if (hasNext)
-              FilledButton.icon(
-                onPressed: () => _goChapter(1),
-                icon: const Icon(Icons.skip_next_rounded),
-                label: Text(widget.chapters[_idx + 1].short),
-              )
-            else
+            if (!hasNext) ...[
               Text('Ini chapter terakhir.', style: TextStyle(color: _fg)),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Kembali ke daftar chapter'),
-            ),
+              const SizedBox(height: 8),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Kembali ke daftar chapter'),
+              ),
+            ] else ...[
+              Text(
+                'Berikutnya: ${widget.chapters[ch + 1].short}',
+                style: TextStyle(color: _fg),
+              ),
+              if (!loaded) ...[
+                const SizedBox(height: 12),
+                if (_appendError)
+                  FilledButton(
+                    onPressed: _append,
+                    child: const Text('Coba lagi'),
+                  )
+                else if (_appending)
+                  const CircularProgressIndicator()
+                else
+                  FilledButton(
+                    onPressed: _append,
+                    child: const Text('Muat chapter berikutnya'),
+                  ),
+              ],
+            ],
           ],
         ),
       ),
