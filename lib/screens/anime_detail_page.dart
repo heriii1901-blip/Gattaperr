@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/detail_bar.dart';
 import '../widgets/episode_card.dart';
+import '../state/reader_prefs.dart';
 
 const _hari = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 const _bulan = [
@@ -130,7 +131,8 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
   bool _hasNext = false;
   bool _epsLoading = false;
   bool _fullDesc = false;
-  bool _newestFirst = false; // false = terlama dulu
+  // urutan tersimpan permanen, sama untuk semua judul
+  bool get _newestFirst => ReaderPrefs.instance.newestFirst;
   int _run = 0; // penanda "sesi" buka detail, biar pemuatan lama berhenti kalau pindah/keluar
 
   @override
@@ -168,17 +170,19 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
       setState(() {
         _d = det;
         _status = 'done';
+        _eps = quickEpisodes(det);
         _epsLoading = true;
       });
       prefetchStream(det); // siapin pencocokan situs tonton di latar belakang
       final r = await getEpisodes(det, 1);
       if (!mounted || token != _run) return;
       setState(() {
-        _eps = r.items;
+        _eps = mergeEpisodes(_eps, r.items);
         _page = 1;
         _hasNext = r.hasNext;
         _epsLoading = false;
       });
+      if (_newestFirst) _loadAll();
     } catch (_) {
       if (mounted && token == _run) setState(() => _status = 'error');
     }
@@ -193,7 +197,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
     final r = await getEpisodes(d, _page + 1);
     if (!mounted || token != _run) return;
     setState(() {
-      _eps = [..._eps, ...r.items];
+      _eps = mergeEpisodes(_eps, r.items);
       _page += 1;
       _hasNext = r.hasNext;
       _epsLoading = false;
@@ -215,7 +219,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
       page += 1;
       hasNext = r.hasNext && r.items.isNotEmpty;
       setState(() {
-        _eps = [..._eps, ...r.items];
+        _eps = mergeEpisodes(_eps, r.items);
         _page = page;
         _hasNext = hasNext;
         _epsLoading = hasNext;
@@ -226,7 +230,9 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
   }
 
   void _toggleSort() {
-    setState(() => _newestFirst = !_newestFirst);
+    final p = ReaderPrefs.instance;
+    p.update(() => p.newestFirst = !p.newestFirst);
+    setState(() {});
     if (_newestFirst) _loadAll();
   }
 
@@ -250,7 +256,6 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
   Widget build(BuildContext context) {
     final g = GColors.of(context);
     final d = _d;
-    final list = _newestFirst ? _eps.reversed.toList() : _eps;
 
     return PopScope(
       canPop: false,
@@ -258,7 +263,11 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
         if (!didPop) widget.onBack();
       },
       child: ListenableBuilder(
-        listenable: Listenable.merge([widget.store, WatchStore.instance]),
+        listenable: Listenable.merge([
+          widget.store,
+          WatchStore.instance,
+          ReaderPrefs.instance,
+        ]),
         builder: (context, _) {
           final fav = d != null && widget.store.isFav(d.aid);
           final total = d == null
@@ -314,21 +323,17 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
                 ),
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-                  sliver: SliverLayoutBuilder(
-                    builder: (context, c) => SliverGrid.builder(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: c.crossAxisExtent >= 900 ? 4 : 3,
-                        mainAxisExtent: 44,
-                        crossAxisSpacing: 8,
-                        mainAxisSpacing: 8,
-                      ),
-                      itemCount: list.length,
-                      itemBuilder: (_, i) => EpisodeCard(
+                  sliver: SliverList.separated(
+                    itemCount: _eps.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 8),
+                    itemBuilder: (_, i) {
+                      final e = _newestFirst ? _eps[_eps.length - 1 - i] : _eps[i];
+                      return EpisodeCard(
                         aid: d.aid,
-                        ep: list[i],
-                        onTap: () => _openEp(list[i]),
-                      ),
-                    ),
+                        ep: e,
+                        onTap: () => _openEp(e),
+                      );
+                    },
                   ),
                 ),
                 SliverToBoxAdapter(

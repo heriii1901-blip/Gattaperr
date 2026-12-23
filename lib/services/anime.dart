@@ -54,6 +54,18 @@ Future<EpisodePage> _jikanCached(AnimeDetailData d, int mal, int page) async {
   return r;
 }
 
+/// Daftar bernomor dari AniList, tampil seketika tanpa nunggu Jikan.
+List<EpisodeItem> quickEpisodes(AnimeDetailData d) {
+  final n = d.nextEp != null ? d.nextEp!.episode - 1 : (d.episodes ?? 0);
+  return List.generate(n < 0 ? 0 : n, (i) => EpisodeItem(no: i + 1));
+}
+
+/// Gabung dua daftar: nomor yang sama ditimpa data baru (judul + tanggal).
+List<EpisodeItem> mergeEpisodes(List<EpisodeItem> a, List<EpisodeItem> b) {
+  final m = {for (final e in a) e.no: e, for (final e in b) e.no: e};
+  return m.values.toList()..sort((x, y) => x.no.compareTo(y.no));
+}
+
 /// Daftar episode: Jikan dulu (ada judul + tanggal), kalau gagal jatuh ke daftar bernomor.
 /// Nggak pernah throw, jadi halaman detail tetap tampil walau sumber episode bermasalah.
 Future<EpisodePage> getEpisodes(AnimeDetailData d, [int page = 1]) async {

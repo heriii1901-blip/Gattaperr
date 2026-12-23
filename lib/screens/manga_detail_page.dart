@@ -9,6 +9,7 @@ import '../state/read_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/detail_bar.dart';
+import '../state/reader_prefs.dart';
 import 'anime_detail_page.dart' show zoomCover;
 import 'manga_reader_page.dart';
 
@@ -40,7 +41,7 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
   List<MangaChapter> _chs = []; // urut lama -> baru
   String _status = 'loading'; // loading | done | error
   bool _chLoading = true;
-  bool _newestFirst = true;
+  bool get _newestFirst => ReaderPrefs.instance.newestFirst;
   bool _fullDesc = false;
   bool _fabOpen = true; // tombol Mulai/Lanjut: terbuka (ada teks) atau cuma ▶
 
@@ -167,7 +168,11 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
         if (!didPop) widget.onBack();
       },
       child: ListenableBuilder(
-        listenable: Listenable.merge([widget.store, ReadStore.instance]),
+        listenable: Listenable.merge([
+          widget.store,
+          ReadStore.instance,
+          ReaderPrefs.instance,
+        ]),
         builder: (context, _) {
           final fav = m != null && widget.store.isFavManga(m.id);
           return Stack(
@@ -216,7 +221,10 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
                                   ? 'Terbaru dulu'
                                   : 'Terlama dulu',
                               onPressed: () =>
-                                  setState(() => _newestFirst = !_newestFirst),
+                                  setState(() {
+                                final p = ReaderPrefs.instance;
+                                p.update(() => p.newestFirst = !p.newestFirst);
+                              }),
                               icon: const Icon(Icons.swap_vert_rounded),
                             ),
                           ],

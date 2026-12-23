@@ -12,7 +12,7 @@ import '../state/reader_prefs.dart';
 
 /// Pembaca manga layar penuh.
 /// Mode: ltr, rtl, vertical (per halaman), webtoon, gap (webtoon berjarak).
-/// Mode diingat per judul; pengaturan lain (ReaderPrefs) berlaku untuk semua judul.
+/// Mode baca dan pengaturan lain (ReaderPrefs) berlaku untuk semua judul.
 /// Cubit untuk zoom.
 const _panel = Color(0xF022242B);
 
@@ -33,7 +33,7 @@ class MangaReaderPage extends StatefulWidget {
 
 class _MangaReaderPageState extends State<MangaReaderPage> {
   late int _idx = widget.index;
-  late String _mode = ReadStore.instance.modeOf(widget.manga.id);
+  late String _mode = ReaderPrefs.instance.mode;
   List<String> _pages = [];
   String _status = 'loading'; // loading | done | error
   bool _ui = false; // menu muncul kalau layar diketuk
@@ -278,7 +278,7 @@ class _MangaReaderPageState extends State<MangaReaderPage> {
 
   void _setMode(String m) {
     if (m == _mode) return;
-    ReadStore.instance.setMode(widget.manga.id, m);
+    _prefs.update(() => _prefs.mode = m);
     final old = _pc;
     final at = _page;
     _zoom.value = Matrix4.identity();

@@ -247,6 +247,9 @@ class _WatchPageState extends State<WatchPage> {
                             cover: a.cover,
                             full: _fs,
                             onFullscreen: () => _setFs(!_fs),
+                            onNext: _near(1) == null
+                                ? null
+                                : () => setState(() => _play(_near(1)!)),
                           )
                         : Center(
                             child: ready

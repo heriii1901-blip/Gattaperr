@@ -133,6 +133,8 @@ class PlayerPage extends StatefulWidget {
   /// Status layar penuh dan tombolnya dipegang halaman induk (WatchPage)
   final bool full;
   final VoidCallback? onFullscreen;
+  /// null = tidak ada episode berikutnya
+  final VoidCallback? onNext;
   const PlayerPage({
     super.key,
     required this.title,
@@ -145,6 +147,7 @@ class PlayerPage extends StatefulWidget {
     this.referer = '',
     this.full = false,
     this.onFullscreen,
+    this.onNext,
   });
 
   @override
@@ -163,6 +166,7 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _drag = false;
   double _dragVal = 0;
   Timer? _hide;
+  bool _ended = false; // supaya pindah episode cuma sekali
   DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
 
   // Kontrol sendiri baru muncul setelah <video> asli ketemu.
@@ -252,6 +256,13 @@ class _PlayerPageState extends State<PlayerPage> {
         _arm();
       }
     }
+    // Episode habis: tandai selesai lalu lanjut otomatis
+    if (!_ended && !_drag && dur > 0 && pos >= dur - 1.5) {
+      _ended = true;
+      WatchStore.instance.saveProgress(widget.aid, widget.epNo, pos, dur);
+      widget.onNext?.call();
+      return;
+    }
     // Simpan progres tiap >= 2 detik (bukan tiap laporan)
     if (!paused && DateTime.now().difference(_lastSave).inSeconds >= 2) {
       _lastSave = DateTime.now();
@@ -300,15 +311,10 @@ class _PlayerPageState extends State<PlayerPage> {
     return Stack(
       children: [
         // Latar gelap tipis, hanya saat kontrol tampil
-        Positioned.fill(
-          child: IgnorePointer(
-            child: AnimatedOpacity(
-              opacity: _show ? 1 : 0,
-              duration: const Duration(milliseconds: 200),
-              child: const ColoredBox(color: Color(0x66000000)),
-            ),
+        if (_show)
+          const Positioned.fill(
+            child: IgnorePointer(child: ColoredBox(color: Color(0x66000000))),
           ),
-        ),
         // Lapisan sentuh: ketuk = tampil/sembunyi,
         // ketuk dua kali kiri/kanan = mundur/maju 10 detik
         Positioned.fill(
@@ -323,12 +329,8 @@ class _PlayerPageState extends State<PlayerPage> {
           ),
         ),
         // Tombol-tombol
-        Positioned.fill(
-          child: AnimatedOpacity(
-            opacity: _show ? 1 : 0,
-            duration: const Duration(milliseconds: 200),
-            child: IgnorePointer(
-              ignoring: !_show,
+        if (_show)
+          Positioned.fill(
               child: Column(
                 children: [
                   Align(
@@ -368,6 +370,14 @@ class _PlayerPageState extends State<PlayerPage> {
                           icon: const Icon(Icons.forward_10_rounded),
                           onPressed: () => _skip(10),
                         ),
+                        if (widget.onNext != null)
+                          IconButton(
+                            tooltip: 'Episode berikutnya',
+                            iconSize: 34,
+                            color: white,
+                            icon: const Icon(Icons.skip_next_rounded),
+                            onPressed: widget.onNext,
+                          ),
                       ],
                     ),
                   ),
@@ -462,9 +472,7 @@ class _PlayerPageState extends State<PlayerPage> {
                   ),
                 ],
               ),
-            ),
           ),
-        ),
       ],
     );
   }

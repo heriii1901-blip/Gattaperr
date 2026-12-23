@@ -43,44 +43,36 @@ class EpisodeCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: Opacity(
-                opacity: 1, // redup lewat warna teks, bukan transparansi
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Eps ${ep.no}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: started ? g.dis : g.tx,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      if (sub.isNotEmpty)
-                        Text(
-                          sub,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: started ? g.dis : g.mu,
-                            fontSize: 11,
-                          ),
-                        ),
-                    ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Episode ${ep.no}',
+                    style: TextStyle(
+                      color: started ? g.dis : g.tx,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
+                  if (sub.isNotEmpty)
+                    Text(
+                      sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: started ? g.dis : g.mu,
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
               ),
             ),
             if (started && shown > 0)
               LinearProgressIndicator(
                 value: shown,
-                minHeight: 5,
+                minHeight: 4,
                 color: g.ac,
                 backgroundColor: g.ac2,
               ),

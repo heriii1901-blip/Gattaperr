@@ -22,6 +22,8 @@ class ReaderPrefs extends ChangeNotifier {
   bool gray = false;
   bool invert = false;
   bool crop = false;
+  String mode = 'webtoon'; // mode baca, sama untuk semua judul
+  bool newestFirst = false; // urutan daftar episode/chapter
 
   Future<void> _load() async {
     final s = _sp = await SharedPreferences.getInstance();
@@ -37,6 +39,8 @@ class ReaderPrefs extends ChangeNotifier {
     gray = s.getBool('reader:gray') ?? gray;
     invert = s.getBool('reader:invert') ?? invert;
     crop = s.getBool('reader:crop') ?? crop;
+    mode = s.getString('reader:mode') ?? mode;
+    newestFirst = s.getBool('list:newest') ?? newestFirst;
     notifyListeners();
   }
 
@@ -57,6 +61,8 @@ class ReaderPrefs extends ChangeNotifier {
       s.setBool('reader:gray', gray);
       s.setBool('reader:invert', invert);
       s.setBool('reader:crop', crop);
+      s.setString('reader:mode', mode);
+      s.setBool('list:newest', newestFirst);
     }
     notifyListeners();
   }
