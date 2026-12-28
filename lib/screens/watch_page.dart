@@ -31,7 +31,7 @@ class WatchPage extends StatefulWidget {
   State<WatchPage> createState() => _WatchPageState();
 }
 
-class _WatchPageState extends State<WatchPage> {
+class _WatchPageState extends State<WatchPage> with WidgetsBindingObserver {
   late int _ep;
   late Future<OtakuStream> _f;
   bool _full = false;
@@ -41,14 +41,29 @@ class _WatchPageState extends State<WatchPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _play(widget.epNo);
   }
 
   @override
   void dispose() {
     // Keluar dari halaman saat layar penuh: kembalikan tampilan normal
-    if (_fs) _applyFs(false);
+    WidgetsBinding.instance.removeObserver(this);
+    if (_fs) {
+      _fs = false; // supaya timer rotasi di _applyFs tidak mengunci lagi
+      _applyFs(false);
+    }
     super.dispose();
+  }
+
+  // keluar app saat layar penuh: langsung balikin ke tampilan normal
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) {
+      _setFs(false);
+    } else if (state == AppLifecycleState.resumed && !_fs) {
+      _applyFs(false);
+    }
   }
 
   void _applyFs(bool v) {
@@ -67,7 +82,8 @@ class _WatchPageState extends State<WatchPage> {
         }
       });
     } else {
-      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      // daftar kosong = ikut pengaturan HP (termasuk kunci rotasi)
+      SystemChrome.setPreferredOrientations(const []);
     }
   }
 
@@ -247,6 +263,9 @@ class _WatchPageState extends State<WatchPage> {
                             cover: a.cover,
                             full: _fs,
                             onFullscreen: () => _setFs(!_fs),
+                            onPrev: _near(-1) == null
+                                ? null
+                                : () => setState(() => _play(_near(-1)!)),
                             onNext: _near(1) == null
                                 ? null
                                 : () => setState(() => _play(_near(1)!)),

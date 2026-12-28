@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart' show SystemChrome, SystemUiMode;
 import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_shell.dart';
@@ -12,6 +13,9 @@ import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // bersihkan sisa kunci landscape dari pemutar kalau app sempat ditutup
+  SystemChrome.setPreferredOrientations(const []);
+  SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   await SitePrefs.load();
   await CategoryStore.instance.load();
   ReaderPrefs.instance; // muat pengaturan dari awal

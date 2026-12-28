@@ -1,5 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/rendering.dart' show ScrollDirection;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../state/category_store.dart';
@@ -133,6 +135,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
   bool _hasNext = false;
   bool _epsLoading = false;
   bool _fullDesc = false;
+  bool _fabOpen = true; // tombol Mulai/Lanjut: ada teks atau cuma ▶
   // urutan tersimpan permanen, sama untuk semua judul
   bool get _newestFirst => ReaderPrefs.instance.newestFirst;
   int _run = 0; // penanda "sesi" buka detail, biar pemuatan lama berhenti kalau pindah/keluar
@@ -140,6 +143,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
   @override
   void initState() {
     super.initState();
+    _sc.addListener(_onScroll);
     _load();
   }
 
@@ -154,6 +158,76 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
     _run++;
     _sc.dispose();
     super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_sc.hasClients) return;
+    final open =
+        _sc.offset < 80 ||
+        _sc.position.userScrollDirection == ScrollDirection.forward;
+    if (open != _fabOpen) setState(() => _fabOpen = open);
+  }
+
+  // Lanjut = episode terakhir ditonton (kalau sudah tamat, episode sesudahnya)
+  void _resume() {
+    final d = _d;
+    if (d == null || _eps.isEmpty) return;
+    final nos = [for (final e in _eps) e.no]..sort();
+    var no = nos.first;
+    for (final w in WatchStore.instance.history) {
+      if (w.aid != d.aid) continue;
+      no = w.done
+          ? nos.firstWhere((n) => n > w.ep, orElse: () => w.ep)
+          : w.ep;
+      break;
+    }
+    _openEp(_eps.firstWhere((e) => e.no == no, orElse: () => _eps.first));
+  }
+
+  Widget _fab(AnimeDetailData d, GColors g) {
+    final started = WatchStore.instance.history.any((w) => w.aid == d.aid);
+    final on = Theme.of(context).colorScheme.onPrimary;
+    return Positioned(
+      right: 16,
+      bottom: 20 + MediaQuery.of(context).viewPadding.bottom,
+      child: Material(
+        color: g.ac,
+        elevation: 4,
+        borderRadius: BorderRadius.circular(16),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: _resume,
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: _fabOpen ? 18 : 14,
+                vertical: 14,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.play_arrow_rounded, size: 24, color: on),
+                  if (_fabOpen) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      started ? 'Lanjut' : 'Mulai',
+                      style: TextStyle(
+                        color: on,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _load() async {
@@ -276,7 +350,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
               ? 0
               : (d.episodes ?? (d.nextEp != null ? d.nextEp!.episode - 1 : 0));
 
-          return CustomScrollView(
+          final list = CustomScrollView(
             controller: _sc,
             slivers: [
               DetailBar(
@@ -350,11 +424,17 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
                           onPressed: _more,
                           child: const Text('Muat lagi'),
                         ),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 96), // ruang buat tombol Mulai
                     ],
                   ),
                 ),
               ],
+            ],
+          );
+          return Stack(
+            children: [
+              Positioned.fill(child: list),
+              if (d != null && _eps.isNotEmpty) _fab(d, g),
             ],
           );
         },

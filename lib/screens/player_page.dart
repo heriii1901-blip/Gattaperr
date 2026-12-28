@@ -133,7 +133,8 @@ class PlayerPage extends StatefulWidget {
   /// Status layar penuh dan tombolnya dipegang halaman induk (WatchPage)
   final bool full;
   final VoidCallback? onFullscreen;
-  /// null = tidak ada episode berikutnya
+  /// null = tidak ada episode sebelumnya / berikutnya
+  final VoidCallback? onPrev;
   final VoidCallback? onNext;
   const PlayerPage({
     super.key,
@@ -147,6 +148,7 @@ class PlayerPage extends StatefulWidget {
     this.referer = '',
     this.full = false,
     this.onFullscreen,
+    this.onPrev,
     this.onNext,
   });
 
@@ -166,6 +168,11 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _drag = false;
   double _dragVal = 0;
   Timer? _hide;
+  // penanda +10/-10: total detik, arah, dan titik sentuhan untuk animasi
+  Timer? _markTimer;
+  int _mark = 0;
+  int _tapId = 0;
+  Offset? _tapAt;
   bool _ended = false; // supaya pindah episode cuma sekali
   DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -195,6 +202,7 @@ class _PlayerPageState extends State<PlayerPage> {
   @override
   void dispose() {
     _hide?.cancel();
+    _markTimer?.cancel();
     super.dispose();
   }
 
@@ -225,11 +233,21 @@ class _PlayerPageState extends State<PlayerPage> {
   void _skip(double sec) {
     final t = (_pos + sec).clamp(0.0, _dur).toDouble();
     _cmd('seek', t);
+    _markTimer?.cancel();
     setState(() {
       _pos = t;
-      _show = true;
+      // skip beruntun ke arah yang sama dijumlah: +10, +20, +30
+      _mark = _mark.sign == sec.sign ? _mark + sec.toInt() : sec.toInt();
     });
-    _arm();
+    _markTimer = Timer(const Duration(milliseconds: 800), () {
+      if (mounted) {
+        setState(() {
+          _mark = 0;
+          _tapAt = null;
+        });
+      }
+    });
+    _arm(); // kontrol tetap tampil/sembunyi seperti sebelumnya
   }
 
   void _onProgress(List<dynamic> args) {
@@ -305,6 +323,8 @@ class _PlayerPageState extends State<PlayerPage> {
     );
   }
 
+  Widget _slot(Widget? child) => SizedBox(width: 52, child: child);
+
   Widget _controls() {
     final cur = (_drag ? _dragVal : _pos).clamp(0.0, _dur).toDouble();
     const white = Colors.white;
@@ -322,13 +342,123 @@ class _PlayerPageState extends State<PlayerPage> {
             builder: (context, c) => GestureDetector(
               behavior: HitTestBehavior.opaque,
               onTap: _toggleShow,
-              onDoubleTapDown: (d) =>
-                  _skip(d.localPosition.dx < c.maxWidth / 2 ? -10 : 10),
+              onDoubleTapDown: (d) {
+                _tapAt = d.localPosition;
+                _tapId++;
+                _skip(d.localPosition.dx < c.maxWidth / 2 ? -10 : 10);
+              },
               onDoubleTap: () {},
             ),
           ),
         ),
-        // Tombol-tombol
+        // Riak di titik yang diketuk dua kali
+        if (_tapAt != null)
+          Positioned(
+            left: _tapAt!.dx - 70,
+            top: _tapAt!.dy - 70,
+            child: IgnorePointer(
+              child: TweenAnimationBuilder<double>(
+                key: ValueKey(_tapId),
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 450),
+                curve: Curves.easeOut,
+                builder: (_, v, _) => Opacity(
+                  opacity: (1 - v) * .45,
+                  child: Transform.scale(
+                    scale: .25 + v * .75,
+                    child: const SizedBox(
+                      width: 140,
+                      height: 140,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: white,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        // Play/pause dan kawan-kawan: selalu persis di tengah pemutar.
+        // Slot episode sebelum/berikut tetap makan tempat walau kosong.
+        if (_show)
+          Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _slot(
+                  widget.onPrev == null
+                      ? null
+                      : IconButton(
+                          tooltip: 'Episode sebelumnya',
+                          iconSize: 30,
+                          color: white,
+                          icon: const Icon(Icons.skip_previous_rounded),
+                          onPressed: widget.onPrev,
+                        ),
+                ),
+                _slot(
+                  IconButton(
+                    iconSize: 34,
+                    color: white,
+                    icon: const Icon(Icons.replay_10_rounded),
+                    onPressed: () => _skip(-10),
+                  ),
+                ),
+                SizedBox(
+                  width: 80,
+                  child: IconButton(
+                    iconSize: 56,
+                    color: white,
+                    icon: Icon(
+                      _paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
+                    ),
+                    onPressed: _playPause,
+                  ),
+                ),
+                _slot(
+                  IconButton(
+                    iconSize: 34,
+                    color: white,
+                    icon: const Icon(Icons.forward_10_rounded),
+                    onPressed: () => _skip(10),
+                  ),
+                ),
+                _slot(
+                  widget.onNext == null
+                      ? null
+                      : IconButton(
+                          tooltip: 'Episode berikutnya',
+                          iconSize: 30,
+                          color: white,
+                          icon: const Icon(Icons.skip_next_rounded),
+                          onPressed: widget.onNext,
+                        ),
+                ),
+              ],
+            ),
+          ),
+        // +10 / -10 di posisi tetap, tampil walau kontrol sedang sembunyi
+        if (_mark != 0)
+          Center(
+            child: IgnorePointer(
+              child: Transform.translate(
+                offset: Offset(_mark < 0 ? -66 : 66, -40),
+                child: Text(
+                  _mark > 0 ? '+$_mark' : '$_mark',
+                  style: const TextStyle(
+                    color: white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    shadows: [Shadow(blurRadius: 6, color: Colors.black)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        // Tombol atas dan bawah
         if (_show)
           Positioned.fill(
               child: Column(
@@ -342,45 +472,7 @@ class _PlayerPageState extends State<PlayerPage> {
                       onPressed: () => setState(() => _hostUi = true),
                     ),
                   ),
-                  Expanded(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        IconButton(
-                          iconSize: 34,
-                          color: white,
-                          icon: const Icon(Icons.replay_10_rounded),
-                          onPressed: () => _skip(-10),
-                        ),
-                        const SizedBox(width: 16),
-                        IconButton(
-                          iconSize: 56,
-                          color: white,
-                          icon: Icon(
-                            _paused
-                                ? Icons.play_arrow_rounded
-                                : Icons.pause_rounded,
-                          ),
-                          onPressed: _playPause,
-                        ),
-                        const SizedBox(width: 16),
-                        IconButton(
-                          iconSize: 34,
-                          color: white,
-                          icon: const Icon(Icons.forward_10_rounded),
-                          onPressed: () => _skip(10),
-                        ),
-                        if (widget.onNext != null)
-                          IconButton(
-                            tooltip: 'Episode berikutnya',
-                            iconSize: 34,
-                            color: white,
-                            icon: const Icon(Icons.skip_next_rounded),
-                            onPressed: widget.onNext,
-                          ),
-                      ],
-                    ),
-                  ),
+                  const Spacer(),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Row(

@@ -302,3 +302,60 @@ Future<List<SearchItem>> anilistAiring({int page = 1}) async {
   final media = (d['Page']['media'] as List).cast<Map<String, dynamic>>();
   return _findItems(media);
 }
+
+const _recentQuery = r'''
+query ($p: Int, $from: Int, $to: Int) {
+  Page(page: $p, perPage: 50) {
+    airingSchedules(airingAt_greater: $from, airingAt_lesser: $to, sort: TIME_DESC) {
+      episode
+      media {
+        id isAdult countryOfOrigin format
+        title { romaji english }
+        coverImage { large }
+        startDate { year month }
+      }
+    }
+  }
+}''';
+
+/// Episode yang tayang 14 hari terakhir. Anime yang mulai tayang lebih dari
+/// setahun lalu (One Piece, Conan, dsb.) tidak ikut.
+Future<List<SearchItem>> anilistRecent() async {
+  final now = DateTime.now();
+  final to = now.millisecondsSinceEpoch ~/ 1000;
+  final from = to - 14 * 24 * 60 * 60;
+  final minStart = (now.year - 1) * 12 + now.month;
+  final seen = <int>{};
+  final out = <SearchItem>[];
+  for (var p = 1; p <= 4 && out.length < 48; p++) {
+    final d = await _gql(_recentQuery, {'p': p, 'from': from, 'to': to});
+    final list = (d['Page']['airingSchedules'] as List?) ?? const [];
+    for (final x in list) {
+      final m = x['media'] as Map<String, dynamic>?;
+      if (m == null || m['isAdult'] == true) continue;
+      if (m['countryOfOrigin'] != 'JP') continue;
+      if (!const {'TV', 'TV_SHORT', 'ONA'}.contains(m['format'])) continue;
+      final start = m['startDate'] as Map?;
+      final y = (start?['year'] as num?)?.toInt();
+      final mo = (start?['month'] as num?)?.toInt() ?? 1;
+      if (y == null || y * 12 + mo < minStart) continue;
+      final id = (m['id'] as num).toInt();
+      if (!seen.add(id)) continue;
+      final t = m['title'] as Map<String, dynamic>;
+      out.add(
+        SearchItem(
+          id: 'anilist:$id',
+          aid: id,
+          type: 'anime',
+          title: _pick(t['romaji'], t['english']),
+          cover: _s(m['coverImage']?['large']),
+          sub: 'Eps ${x['episode']}',
+          source: 'AniList',
+          ratio: 2 / 3,
+        ),
+      );
+    }
+    if (list.length < 50) break;
+  }
+  return out.take(48).toList();
+}
