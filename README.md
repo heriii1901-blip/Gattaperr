@@ -1,6 +1,6 @@
 # Gattaper
 
-App koleksi anime dan manga/manhwa/manhua bergaya Aniyomi/Tachiyomi.
+App koleksi anime dan manga/manhwa/manhua bergaya Aniyomi/Tachiyomi, plus pencarian video dan foto.
 Flutter (Dart), target Android (APK) dan Windows.
 
 ## Fitur
@@ -8,45 +8,66 @@ Flutter (Dart), target Android (APK) dan Windows.
 ### Umum
 
 - **Koleksi**: favorit, cari judul atau genre, urutkan, seleksi tahan lama (gaya Tachiyomi), perbarui episode baru.
+- **Kategori**: tambah, ganti nama, hapus, dan atur urutan tab Koleksi (Profil → Pengaturan → Kategori).
+  Masukkan judul lewat tombol kategori di halaman detail atau tahan tombol favorit.
 - **Riwayat**: tontonan per tanggal dengan progres tiap episode, hapus lewat mode seleksi.
 - **Terbaru**: rilisan baru dari judul di Koleksi, dengan notif angka di navigasi.
-- **Cari**: pencarian, filter genre, urutan hasil, pilihan sumber manga.
+- **Cari**: tab Anime, Manga, Video, dan Foto. Sebelum mengetik, tab Anime dan Manga langsung menampilkan rilisan terbaru.
+  Ada filter genre, urutan hasil, dan pilihan sumber manga.
 - **Tampilan**: tema terang, gelap, atau ikut sistem, serta jumlah kolom (2 sampai 5) untuk Koleksi dan Cari.
 - **Profil**: nama dan foto yang bisa diedit.
 
 ### Anime
 
-- Detail: cover (klik untuk memperbesar), info, genre yang bisa diklik, daftar Eps.
-- Pemutar di dalam app, progres tersimpan, lanjut dari menit terakhir.
+- Detail: cover (klik untuk memperbesar), info, genre yang bisa diklik, daftar Eps yang langsung tampil.
+- Tombol **Mulai/Lanjut** melayang, dan urutan Eps (terbaru atau terlama) tersimpan.
+- Pemutar dengan kontrol sendiri: play/pause, maju/mundur 10 detik (tombol atau ketuk dua kali),
+  Eps sebelumnya dan berikutnya, layar penuh mendatar.
+- Progres tersimpan, lanjut dari menit terakhir, dan otomatis pindah ke Eps berikutnya saat selesai.
 - Eps yang sudah dibuka berwarna abu.
-- Pilihan "Stream 1, 2, 3" dan kualitas (kalau sumbernya menyebutkan).
-- Tombol Eps sebelumnya dan berikutnya, layar penuh mendatar.
+- Pilihan "Stream 1, 2, 3", kualitas, dan link download (kalau sumbernya menyediakan).
 
 ### Manga/Hwa/Hua
 
 - Halaman judul: pengarang, artis, status, sumber, favorit, dan buka di web.
   Pengarang dan artis belum tentu terisi di semua sumber.
-- Pembaca ala Tachiyomi: ketuk layar untuk menu, bar progres, pindah chapter, mode RTL.
+- Mode baca: kiri ke kanan, kanan ke kiri, atas-bawah, webtoon, dan webtoon berjarak.
+- Chapter menyambung otomatis, cubit untuk zoom, gulir otomatis, dan daftar chapter di dalam pembaca.
+- Pengaturan pembaca: ukuran gambar, jarak pinggir, zona ketuk, warna latar, rotasi, redupkan layar,
+  layar penuh, nomor halaman, potong pinggiran kosong, hitam putih, dan balik warna.
+
+### Filter genre per sumber
+
+| Sumber | Genre yang bisa dipilih sekaligus |
+|---|---|
+| MangaDex, Shinigami, Kiryuu, VoraToon | Lebih dari satu |
+| Komiku | Maksimal 2 |
+| KomikAV | 1 (tidak berlaku saat mencari dengan kata kunci) |
 
 ### Backup
 
+- Isi backup: nama, foto profil, Koleksi, progres tonton dan baca, serta pengaturan.
 - Backup dan restore manual ke file JSON yang lokasinya dipilih sendiri.
+- **Android**: bisa membuat atau menyambungkan satu file backup pilihan sendiri yang diperbarui otomatis.
 - Backup otomatis saat app ditutup atau masuk latar belakang (2 versi terakhir).
   Di Android lokasinya `Android/data/<nama paket>/files/backup` dan **ikut terhapus kalau app di-uninstall**,
-  jadi tetap buat backup manual untuk cadangan permanen.
+  jadi tetap sambungkan file backup atau buat backup manual untuk cadangan permanen.
 
 ## Sumber data
 
 | Untuk | Sumber |
 |---|---|
-| Anime: cari, detail, genre, jadwal tayang | AniList |
+| Anime: cari, detail, genre, jadwal tayang, rilisan terbaru | AniList |
 | Daftar episode | Jikan |
 | Streaming dan download | Otakudesu, lalu Animasu, lalu Anime-Indo (urutan prioritas) |
 | Manga/Hwa/Hua | MangaDex, Shinigami, Komiku, Kiryuu, KomikAV, VoraToon |
+| Video | Dailymotion, PeerTube, Wikimedia Commons |
+| Foto | Wallhaven, Openverse, Wikimedia Commons |
 
 Semua diambil langsung dari dalam app, tanpa server sendiri.
-Alamat tiap situs ada di berkasnya masing-masing di `lib/services/sources/`
-(contoh: `kOtakudesuBase` di `otakudesu_scraper.dart`). Kalau domainnya ganti, ubah di situ.
+Situs manga bisa dimatikan atau diganti domainnya lewat Profil → Pengaturan.
+Alamat bawaan tiap situs ada di berkasnya masing-masing di `lib/services/sources/`
+(contoh: `kOtakudesuBase` di `otakudesu_scraper.dart`). Untuk situs anime, kalau domainnya ganti, ubah di situ.
 
 ## Struktur
 
@@ -55,9 +76,9 @@ lib/
   main.dart            titik masuk
   theme.dart           warna (GColors) dan tema terang/gelap
   data/                model data
-  state/               AppStore (koleksi, tema, pengaturan), WatchStore (tontonan), ReadStore (bacaan), SearchModel
-  services/            http, cache, backup otomatis, dan sources/ (anime dan manga)
-  screens/             halaman: koleksi, riwayat, terbaru, cari, profil, sumber, detail, tonton, pembaca
+  state/               AppStore, WatchStore, ReadStore, CategoryStore, ReaderPrefs, SearchModel
+  services/            http, cache, backup, dan sources/ (anime dan manga)
+  screens/             halaman: koleksi, riwayat, terbaru, cari, profil, pengaturan, kategori, detail, tonton, pembaca
   widgets/             komponen: kartu, navigasi, grid, seleksi, hasil pencarian
 backend/               scraper Express lama, tidak dipakai lagi
 ```
@@ -86,6 +107,11 @@ cd Gattaperr
 flutter pub get
 flutter run -d windows     # atau pilih HP lewat: flutter devices
 ```
+
+## Tampilan HP di Windows
+
+Saat `flutter run -d windows` (mode debug), app tampil dalam bingkai seukuran HP (360 × 780).
+Ukurannya bisa diubah di `lib/main.dart`. Build release tidak memakai bingkai.
 
 ## Catatan build
 
