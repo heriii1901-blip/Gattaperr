@@ -26,11 +26,13 @@ class MangaDetailPage extends StatefulWidget {
   final String mid;
   final AppStore store;
   final VoidCallback onBack;
+  final bool fromCari; // dibuka dari menu Cari
   const MangaDetailPage({
     super.key,
     required this.mid,
     required this.store,
     required this.onBack,
+    this.fromCari = false,
   });
 
   @override
@@ -447,12 +449,14 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
   // simpan ke kategori sekaligus masuk Koleksi kalau belum
   Future<void> _categories(Manga m) async {
     final key = CategoryStore.keyOf(mid: m.id);
-    final ids = await pickCategories(context, key);
+    final ids = await pickCategories(
+      context,
+      key,
+      fresh: !widget.store.isFavManga(m.id),
+    );
     if (ids == null) return;
     CategoryStore.instance.setOf(key, ids);
-    if (ids.isNotEmpty && !widget.store.isFavManga(m.id)) {
-      widget.store.toggleFavManga(m);
-    }
+    if (!widget.store.isFavManga(m.id)) widget.store.toggleFavManga(m);
   }
 
   // 3 tombol ikon: favorit, buka di web, dan logo web sumber
@@ -471,7 +475,9 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
         children: [
           IconButton.outlined(
             style: st(fav),
-            onPressed: () => widget.store.toggleFavManga(m),
+            onPressed: () => widget.fromCari && !fav
+                ? _categories(m)
+                : widget.store.toggleFavManga(m),
             onLongPress: () => _categories(m),
             icon: Icon(
               fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
