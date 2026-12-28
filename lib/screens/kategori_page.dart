@@ -44,21 +44,21 @@ class KategoriPage extends StatelessWidget {
                   child: const Icon(Icons.drag_handle_rounded),
                 ),
                 title: Text(s.list[i].name),
-                trailing: CategoryStore.isBuiltIn(s.list[i].id)
-                    ? null
-                    : Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            icon: const Icon(Icons.edit_rounded),
-                            onPressed: () => _edit(context, s.list[i]),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.delete_outline_rounded),
-                            onPressed: () => s.remove(s.list[i].id),
-                          ),
-                        ],
-                      ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.edit_rounded),
+                      onPressed: () => _edit(context, s.list[i]),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      onPressed: s.list.length > 1
+                          ? () => s.remove(s.list[i].id)
+                          : null,
+                    ),
+                  ],
+                ),
               ),
           ],
         );
