@@ -115,11 +115,13 @@ class AnimeDetailPage extends StatefulWidget {
   final int aid;
   final AppStore store;
   final VoidCallback onBack;
+  final bool fromCari; // dibuka dari menu Cari
   const AnimeDetailPage({
     super.key,
     required this.aid,
     required this.store,
     required this.onBack,
+    this.fromCari = false,
   });
 
   @override
@@ -522,12 +524,15 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
   // simpan ke kategori sekaligus masuk Koleksi kalau belum
   Future<void> _categories(AnimeDetailData d) async {
     final key = CategoryStore.keyOf(aid: d.aid);
-    final ids = await pickCategories(context, key);
+    final ids = await pickCategories(
+      context,
+      key,
+      fresh: !widget.store.isFav(d.aid),
+    );
     if (ids == null) return;
     CategoryStore.instance.setOf(key, ids);
-    if (ids.isNotEmpty && !widget.store.isFav(d.aid)) widget.store.toggleFav(d);
+    if (!widget.store.isFav(d.aid)) widget.store.toggleFav(d);
   }
-
   Widget _actions(AnimeDetailData d, bool fav, GColors g) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
     child: Wrap(
@@ -535,7 +540,9 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
       runSpacing: 8,
       children: [
         OutlinedButton.icon(
-          onPressed: () => widget.store.toggleFav(d),
+          onPressed: () => widget.fromCari && !fav
+              ? _categories(d)
+              : widget.store.toggleFav(d),
           onLongPress: () => _categories(d),
           icon: Icon(
             fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
