@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -142,6 +143,71 @@ String _fmt(double s) {
   return h > 0 ? '$h:$mm:$ss' : '$mm:$ss';
 }
 
+// Penanda "2x ▶▶▶" saat layar kanan ditahan
+class _BoostBadge extends StatefulWidget {
+  const _BoostBadge();
+
+  @override
+  State<_BoostBadge> createState() => _BoostBadgeState();
+}
+
+class _BoostBadgeState extends State<_BoostBadge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _anim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 750),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _anim.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0x99000000),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+        child: AnimatedBuilder(
+          animation: _anim,
+          builder: (_, _) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                '2x',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(width: 6),
+              // tiga segitiga menyala bergantian
+              for (var i = 0; i < 3; i++)
+                Align(
+                  widthFactor: .55,
+                  child: Icon(
+                    Icons.play_arrow_rounded,
+                    size: 18,
+                    color: Colors.white.withValues(
+                      alpha: (_anim.value * 3).floor() == i ? 1 : .35,
+                    ),
+                  ),
+                ),
+              const SizedBox(width: 4),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class PlayerPage extends StatefulWidget {
   final String title;
   final String url;
@@ -197,6 +263,7 @@ class _PlayerPageState extends State<PlayerPage> {
   int _tapId = 0;
   Offset? _tapAt;
   bool _ended = false; // supaya pindah episode cuma sekali
+  double? _boostFrom; // kecepatan sebelum ditahan; null = tidak ditahan
   DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
 
   // Sebelum <video> asli ketemu, WebView ditutup layar hitam + tombol sendiri.
@@ -285,6 +352,28 @@ class _PlayerPageState extends State<PlayerPage> {
     });
     WatchStore.instance.saveProgress(widget.aid, widget.epNo, t, _dur);
     _arm(); // kontrol tetap tampil/sembunyi seperti sebelumnya
+  }
+
+  void _startBoost() {
+    if (!_has || _paused || _boostFrom != null) return;
+    HapticFeedback.mediumImpact();
+    _hide?.cancel();
+    _cmd('rate', 2);
+    setState(() {
+      _boostFrom = _rate;
+      _rate = 2;
+      _show = false;
+    });
+  }
+
+  void _endBoost() {
+    final r = _boostFrom;
+    if (r == null) return;
+    _cmd('rate', r);
+    setState(() {
+      _boostFrom = null;
+      _rate = r;
+    });
   }
 
   void _onProgress(List<dynamic> args) {
@@ -407,15 +496,23 @@ class _PlayerPageState extends State<PlayerPage> {
         // ketuk dua kali kiri/kanan = mundur/maju 10 detik
         Positioned.fill(
           child: LayoutBuilder(
-            builder: (context, c) => GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _toggleShow,
-              onDoubleTapDown: (d) {
-                _tapAt = d.localPosition;
-                _tapId++;
-                _skip(d.localPosition.dx < c.maxWidth / 2 ? -10 : 10);
-              },
-              onDoubleTap: () {},
+            // Listener: jari diangkat atau sentuhan batal = kecepatan balik
+            builder: (context, c) => Listener(
+              onPointerUp: (_) => _endBoost(),
+              onPointerCancel: (_) => _endBoost(),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _toggleShow,
+                onDoubleTapDown: (d) {
+                  _tapAt = d.localPosition;
+                  _tapId++;
+                  _skip(d.localPosition.dx < c.maxWidth / 2 ? -10 : 10);
+                },
+                onDoubleTap: () {},
+                onLongPressStart: (d) {
+                  if (d.localPosition.dx > c.maxWidth / 2) _startBoost();
+                },
+              ),
             ),
           ),
         ),
@@ -525,6 +622,13 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
               ),
             ),
+          ),
+        if (_boostFrom != null)
+          const Positioned(
+            top: 12,
+            left: 0,
+            right: 0,
+            child: IgnorePointer(child: Center(child: _BoostBadge())),
           ),
         // Judul (layar penuh) di kiri atas
         if (_show && widget.full)
