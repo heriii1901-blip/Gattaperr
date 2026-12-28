@@ -61,23 +61,27 @@ String _tracker(int start) => '''
     var v = vid();
     if (v && v.currentTime > 0) { clearInterval(kick); return; }
     if (++tries > 8) { clearInterval(kick); return; }
+    // utamakan tombol play milik situs, supaya tampilan pemutarnya ikut berubah
+    var b = document.querySelector('.jw-icon-display,.vjs-big-play-button,.plyr__control--overlaid,.art-state,.dplayer-mobile-play,.fp-play');
+    if (b && b.getClientRects().length && tries <= 3) { b.click(); return; }
     if (all.length) {
       var p = all[0].play();
       if (p && p.catch) p.catch(function () {});
-    } else {
-      var b = document.querySelector('.jw-icon-display,.vjs-big-play-button,.plyr__control--overlaid,.art-state,.dplayer-mobile-play,.fp-play');
-      if (b) b.click();
     }
   }, 1000);
   setInterval(function () {
     var v = vid();
     if (!v) return;
     v.controls = false;
+    // tandai video utama supaya ditaruh paling depan, menutupi sisa tampilan situs
+    v.setAttribute('data-gt', '1');
+    v.removeAttribute('poster');
     if (!hid) {
       hid = true;
       // sembunyikan kontrol bawaan pemutar situs (nama kelas pemutar yang umum)
       var s = document.createElement('style');
       s.textContent = 'video::-webkit-media-controls{display:none!important}.jw-controls,.jw-display-container,.vjs-control-bar,.vjs-big-play-button,.plyr__controls,.plyr__control--overlaid,.dplayer-controller,.art-bottom,.fp-controls{display:none!important}';
+      s.textContent += 'video[data-gt]{position:fixed!important;top:0!important;left:0!important;width:100%!important;height:100%!important;z-index:2147483647!important;display:block!important;visibility:visible!important;opacity:1!important;transform:none!important;background:#000!important}.jw-preview,.vjs-poster,.plyr__poster,.art-poster{display:none!important}';
       (document.head || document.documentElement).appendChild(s);
     }
     if (!sought) {
