@@ -35,7 +35,7 @@ String _tracker(int start) => '''
     if (d.gattaper) {
       if (isTop && window.flutter_inappwebview) {
         window.flutter_inappwebview.callHandler(
-          'progress', d.pos, d.dur, !!d.paused, d.rate);
+          'progress', d.pos, d.dur, !!d.paused, d.rate, !!d.buf);
       }
       return;
     }
@@ -91,7 +91,8 @@ String _tracker(int start) => '''
     }
     window.top.postMessage({
       gattaper: 1, pos: v.currentTime, dur: v.duration,
-      paused: v.paused, rate: v.playbackRate
+      paused: v.paused, rate: v.playbackRate,
+      buf: !v.paused && (v.seeking || v.readyState < 3)
     }, '*');
   }, 500);
 })();
@@ -264,6 +265,16 @@ class _PlayerPageState extends State<PlayerPage> {
   Offset? _tapAt;
   bool _ended = false; // supaya pindah episode cuma sekali
   double? _boostFrom; // kecepatan sebelum ditahan; null = tidak ditahan
+  bool _buf = false; // video sedang memuat di tengah jalan
+  // static supaya kunci tetap aktif saat pindah episode otomatis
+  static bool _lock = false;
+  bool get _locked => widget.full && _lock;
+
+  @override
+  void didUpdateWidget(PlayerPage old) {
+    super.didUpdateWidget(old);
+    if (!widget.full) _lock = false; // keluar layar penuh = kunci lepas
+  }
   DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
 
   // Sebelum <video> asli ketemu, WebView ditutup layar hitam + tombol sendiri.
@@ -386,6 +397,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (!mounted) return;
     final wasPaused = _paused;
     setState(() {
+      _buf = args.length > 4 && args[4] == true;
       _pos = pos;
       _dur = dur;
       _paused = paused;
@@ -433,6 +445,18 @@ class _PlayerPageState extends State<PlayerPage> {
             Positioned.fill(child: _view),
             if (_has) Positioned.fill(child: _controls()),
             if (!_has && !_giveUp) Positioned.fill(child: _loading()),
+            if (_has && _buf)
+              const Positioned.fill(
+                child: IgnorePointer(
+                  child: Center(
+                    child: SizedBox(
+                      width: 64,
+                      height: 64,
+                      child: CircularProgressIndicator(color: Colors.white),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -485,6 +509,37 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _controls() {
     final cur = (_drag ? _dragVal : _pos).clamp(0.0, _dur).toDouble();
     const white = Colors.white;
+    // Terkunci: semua sentuhan diabaikan, cuma bisa memunculkan tombol buka
+    if (_locked) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _toggleShow,
+        child: Stack(
+          children: [
+            if (_show)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 16,
+                child: Center(
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      backgroundColor: const Color(0x99000000),
+                      foregroundColor: white,
+                    ),
+                    icon: const Icon(Icons.lock_rounded, size: 18),
+                    label: const Text('Buka kunci'),
+                    onPressed: () {
+                      setState(() => _lock = false);
+                      _arm();
+                    },
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     return Stack(
       children: [
         // Latar gelap tipis, hanya saat kontrol tampil
@@ -648,7 +703,30 @@ class _PlayerPageState extends State<PlayerPage> {
                       '${_fmt(cur)} / ${_fmt(_dur)}',
                       style: const TextStyle(color: white, fontSize: 12),
                     ),
+                    if (cur < 300)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: white,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _skip(85),
+                        child: const Text('+85 dtk'),
+                      ),
                     const Spacer(),
+                    if (widget.full)
+                      IconButton(
+                        tooltip: 'Kunci layar',
+                        color: white,
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.lock_open_rounded),
+                        onPressed: () {
+                          setState(() {
+                            _lock = true;
+                            _show = true;
+                          });
+                          _arm();
+                        },
+                      ),
                     PopupMenuButton<double>(
                       tooltip: 'Kecepatan',
                       initialValue: _rate,
