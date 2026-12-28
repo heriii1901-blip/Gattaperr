@@ -2,15 +2,19 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/manga_models.dart';
 import '../data/media_models.dart';
 import '../data/models.dart';
 import '../services/sources/anilist.dart' show anilistFilterSections, anilistFind;
 import '../services/sources/manga/hub.dart';
 import '../services/sources/mangadex.dart' show mdFilterSections;
+import '../services/anime.dart';
 import '../state/app_store.dart';
+import '../state/category_store.dart';
 import '../state/search_model.dart';
 import '../theme.dart';
 import '../widgets/cat_pills.dart';
+import '../widgets/category_picker.dart';
 import '../widgets/common.dart';
 import '../widgets/search_results.dart';
 import 'anime_detail_page.dart';
@@ -165,6 +169,7 @@ class _CariPageState extends State<CariPage> {
         return AnimeDetailPage(
           aid: open,
           store: widget.store,
+          fromCari: true,
           onBack: () => widget.store.setCariView(null),
         );
       }
@@ -173,6 +178,7 @@ class _CariPageState extends State<CariPage> {
         return MangaDetailPage(
           mid: openM,
           store: widget.store,
+          fromCari: true,
           onBack: () => widget.store.setCariManga(null),
         );
       }
@@ -185,33 +191,63 @@ class _CariPageState extends State<CariPage> {
       widget.store.setCariManga(it.id);
       return;
     }
-    var aid = it.aid;
-    if (aid == null) {
-      // dari daftar terbaru situs: cocokkan judulnya ke AniList dulu
-      final messenger = ScaffoldMessenger.of(context);
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Membuka…'),
-          duration: Duration(seconds: 1),
-        ),
-      );
-      try {
-        final found = await anilistFind(it.title);
-        aid = found.isEmpty ? null : found.first.aid;
-      } catch (_) {
-        aid = null;
-      }
-      if (!mounted) return;
-      if (aid == null) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('Detail "${it.title}" tidak ketemu')),
-        );
-        return;
-      }
-    }
-    widget.store.setCariView(aid);
+    final aid = await _aidOf(it);
+    if (aid != null) widget.store.setCariView(aid);
   }
 
+  // dari daftar terbaru situs belum ada id AniList: cocokkan judulnya dulu
+  Future<int?> _aidOf(SearchItem it) async {
+    if (it.aid != null) return it.aid;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Membuka…'),
+        duration: Duration(seconds: 1),
+      ),
+    );
+    int? aid;
+    try {
+      final found = await anilistFind(it.title);
+      aid = found.isEmpty ? null : found.first.aid;
+    } catch (_) {
+      aid = null;
+    }
+    if (!mounted) return null;
+    if (aid == null) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Detail "${it.title}" tidak ketemu')),
+      );
+    }
+    return aid;
+  }
+
+  // tahan lama cover: atur kategori, sekaligus masuk Koleksi
+  Future<void> _hold(SearchItem it) async {
+    final manga = it.type == 'manga';
+    final aid = manga ? null : await _aidOf(it);
+    if (!mounted || (!manga && aid == null)) return;
+    final store = widget.store;
+    bool isFav() => manga ? store.isFavManga(it.id) : store.isFav(aid!);
+    final key = CategoryStore.keyOf(aid: aid, mid: manga ? it.id : null);
+    final ids = await pickCategories(context, key, fresh: !isFav());
+    if (ids == null || !mounted) return;
+    CategoryStore.instance.setOf(key, ids);
+    if (isFav()) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (manga) {
+        final Manga m = await mangaDetail(it.id);
+        if (!isFav()) store.toggleFavManga(m);
+      } else {
+        final a = await getAnimeDetail(aid!);
+        if (!isFav()) store.toggleFav(a);
+      }
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Gagal menyimpan, coba lagi')),
+      );
+    }
+  }
   // tombol kecil di samping kolom cari (Filter + Lainnya), muncul di tab Anime dan Manga
   Widget _tools() => Row(
     key: const ValueKey('tools'),
@@ -397,6 +433,7 @@ class _CariPageState extends State<CariPage> {
                       type: _cat,
                       state: cur,
                       onOpen: _open,
+                      onHold: _hold,
                       cols: widget.store.gridCari,
                       onMore: () => _model.loadMore(_cat),
                     ),
