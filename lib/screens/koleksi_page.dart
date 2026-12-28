@@ -156,11 +156,9 @@ class _KoleksiPageState extends State<KoleksiPage>
     final l = widget.store.items
         .where(
           (d) =>
-              (CategoryStore.isBuiltIn(key)
-                  ? d.t == key
-                  : CategoryStore.instance
-                        .of(CategoryStore.keyOf(aid: d.aid, mid: d.mid))
-                        .contains(key)) &&
+              CategoryStore.instance
+                  .of(CategoryStore.keyOf(aid: d.aid, mid: d.mid))
+                  .contains(key) &&
               (q.isEmpty ||
                   d.n.toLowerCase().contains(q) ||
                   d.genres.any((x) => x.toLowerCase().contains(q))),
