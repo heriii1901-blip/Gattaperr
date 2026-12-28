@@ -9,8 +9,9 @@ class Category {
   const Category(this.id, this.name);
 }
 
-/// Kategori Koleksi ala TachiyomiSY. "Anime" dan "Manga/Hwa/Hua" bawaan:
-/// cuma bisa dipindah posisinya, isinya otomatis menurut jenis judul.
+/// Kategori Koleksi ala TachiyomiSY. "Anime" dan "Manga/Hwa/Hua" cuma kategori
+/// awal: bisa diganti nama dan dihapus. Judul yang belum diatur ikut default
+/// menurut jenisnya.
 class CategoryStore extends ChangeNotifier {
   CategoryStore._();
   static final CategoryStore instance = CategoryStore._();
@@ -24,7 +25,6 @@ class CategoryStore extends ChangeNotifier {
   List<Category> list = [..._builtIn];
   final Map<String, Set<String>> _members = {}; // judul -> id kategori
 
-  static bool isBuiltIn(String id) => id == 'anime' || id == 'manga';
   static String keyOf({int? aid, String? mid}) =>
       mid != null ? 'm:$mid' : 'a:$aid';
 
@@ -40,20 +40,26 @@ class CategoryStore extends ChangeNotifier {
   void _fill(Object? data) {
     list = [];
     _members.clear();
-    if (data is Map) {
-      for (final c in (data['list'] as List?) ?? const []) {
+    var saved = false;
+    if (data is Map && data['list'] is List) {
+      saved = true;
+      for (final c in data['list'] as List) {
         list.add(Category('${c['id']}', '${c['name']}'));
       }
       for (final e in ((data['members'] as Map?) ?? const {}).entries) {
-        _members['${e.key}'] = {for (final x in e.value as List) '$x'};
+        final key = '${e.key}';
+        _members[key] = {
+          for (final x in e.value as List) '$x',
+          // data versi lama: default belum dicatat, jadi ditambahkan
+          if (data['v'] != 2) _typeOf(key),
+        };
       }
     }
-    for (final b in _builtIn) {
-      if (!list.any((c) => c.id == b.id)) list.add(b);
-    }
+    if (!saved || list.isEmpty) list = [..._builtIn];
   }
 
   Map<String, dynamic> toBackup() => {
+    'v': 2,
     'list': [
       for (final c in list) {'id': c.id, 'name': c.name},
     ],
@@ -66,7 +72,22 @@ class CategoryStore extends ChangeNotifier {
     _save();
   }
 
-  Set<String> of(String item) => _members[item] ?? const {};
+  static String _typeOf(String item) =>
+      item.startsWith('m:') ? 'manga' : 'anime';
+
+  /// Kategori default judul ini. Kalau defaultnya sudah dihapus, pakai yang pertama.
+  Set<String> defaultOf(String item) {
+    final d = _typeOf(item);
+    return {list.any((c) => c.id == d) ? d : list.first.id};
+  }
+
+  Set<String> of(String item) {
+    final ids = {
+      for (final id in _members[item] ?? const <String>{})
+        if (list.any((c) => c.id == id)) id,
+    };
+    return ids.isEmpty ? defaultOf(item) : ids;
+  }
 
   void setOf(String item, Set<String> ids) {
     if (ids.isEmpty) {
@@ -83,13 +104,12 @@ class CategoryStore extends ChangeNotifier {
   }
 
   void rename(String id, String name) {
-    if (isBuiltIn(id)) return;
     list = [for (final c in list) c.id == id ? Category(id, name) : c];
     _save();
   }
 
   void remove(String id) {
-    if (isBuiltIn(id)) return;
+    if (list.length <= 1) return; // minimal harus ada satu kategori
     list.removeWhere((c) => c.id == id);
     for (final s in _members.values) {
       s.remove(id);
