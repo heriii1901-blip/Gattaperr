@@ -20,6 +20,7 @@ class SearchResults extends StatelessWidget {
   final String type;
   final CatState state;
   final void Function(SearchItem) onOpen;
+  final void Function(SearchItem)? onHold; // tahan lama cover
   final int cols; // kolom per baris (0 = otomatis)
   final VoidCallback? onMore; // muat halaman berikutnya
   const SearchResults({
@@ -27,6 +28,7 @@ class SearchResults extends StatelessWidget {
     required this.type,
     required this.state,
     required this.onOpen,
+    this.onHold,
     this.cols = 0,
     this.onMore,
   });
@@ -84,6 +86,7 @@ class SearchResults extends StatelessWidget {
                 cover: d.cover,
                 badge: d.sub,
                 onTap: () => onOpen(d),
+                onLongPress: onHold == null ? null : () => onHold!(d),
               );
             },
           ),
