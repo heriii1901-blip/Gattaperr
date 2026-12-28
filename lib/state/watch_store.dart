@@ -15,6 +15,10 @@ class WatchState {
   bool seen = false; // pernah dibuka/diputar, walau progresnya belum kebaca
 
   double get progress => dur > 0 ? (pos / dur).clamp(0.0, 1.0) : 0;
+
+  /// Isi garis progres: ikut posisi terakhir. Penuh kalau ditandai selesai manual
+  /// tanpa pernah diputar.
+  double get bar => dur > 0 ? progress : (done ? 1 : 0);
   
   Map<String, dynamic> toJson() => {
     'title': title,
@@ -124,7 +128,7 @@ class WatchStore extends ChangeNotifier {
     final w = _of(aid, ep);
     w.done = !w.done;
     w.seen = w.done;
-    if (!w.done) w.pos = 0;
+    w.pos = w.done ? w.dur : 0;
     _persist();
   }
 

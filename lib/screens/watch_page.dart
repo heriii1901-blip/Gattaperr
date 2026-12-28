@@ -421,7 +421,7 @@ class _WatchPageState extends State<WatchPage> with WidgetsBindingObserver {
                 ),
               ),
               LinearProgressIndicator(
-                value: done ? 1 : (w?.progress ?? 0),
+                value: w?.bar ?? 0,
                 minHeight: 4,
                 color: Colors.red,
                 backgroundColor: g.ln,

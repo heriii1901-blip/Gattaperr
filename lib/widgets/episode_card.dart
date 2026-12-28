@@ -22,7 +22,7 @@ class EpisodeCard extends StatelessWidget {
     final done = w?.done ?? false;
     // redup begitu sudah ditonton sedikit pun
     final started = done || (w?.seen ?? false) || (w != null && w.progress > 0);
-    final shown = done ? 1.0 : (w?.progress ?? 0.0);
+    final shown = w?.bar ?? 0.0;
     final sub = [
       if (ep.filler) 'Filler',
       ep.title.isNotEmpty ? ep.title : ep.aired,

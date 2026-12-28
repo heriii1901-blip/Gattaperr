@@ -280,7 +280,7 @@ class _RiwayatPageState extends State<RiwayatPage> {
                         ),
                         const SizedBox(height: 8),
                         LinearProgressIndicator(
-                          value: w.done ? 1 : w.progress,
+                          value: w.bar,
                           minHeight: 3,
                           color: g.ac,
                           backgroundColor: g.ln,

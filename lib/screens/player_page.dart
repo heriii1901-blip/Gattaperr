@@ -51,6 +51,24 @@ String _tracker(int start) => '''
   });
   var sought = false;
   var hid = false;
+  // tekan tombol play situs sendiri selama belum ada video yang jalan
+  var tries = 0;
+  var kick = setInterval(function () {
+    var all = document.querySelectorAll('video');
+    for (var i = 0; i < all.length; i++) {
+      if (!all[i].paused) { if (vid()) clearInterval(kick); return; }
+    }
+    var v = vid();
+    if (v && v.currentTime > 0) { clearInterval(kick); return; }
+    if (++tries > 8) { clearInterval(kick); return; }
+    if (all.length) {
+      var p = all[0].play();
+      if (p && p.catch) p.catch(function () {});
+    } else {
+      var b = document.querySelector('.jw-icon-display,.vjs-big-play-button,.plyr__control--overlaid,.art-state,.dplayer-mobile-play,.fp-play');
+      if (b) b.click();
+    }
+  }, 1000);
   setInterval(function () {
     var v = vid();
     if (!v) return;
@@ -164,7 +182,8 @@ class _PlayerPageState extends State<PlayerPage> {
   double _pos = 0, _dur = 0, _rate = 1;
   bool _paused = true;
   bool _show = true; // kontrol sedang tampil
-  bool _hostUi = false; // user memilih kontrol bawaan situs
+  bool _giveUp = false; // pemutar situs gagal dikuasai otomatis
+  Timer? _giveUpTimer;
   bool _drag = false;
   double _dragVal = 0;
   Timer? _hide;
@@ -176,8 +195,7 @@ class _PlayerPageState extends State<PlayerPage> {
   bool _ended = false; // supaya pindah episode cuma sekali
   DateTime _lastSave = DateTime.fromMillisecondsSinceEpoch(0);
 
-  // Kontrol sendiri baru muncul setelah <video> asli ketemu.
-  // Sebelum itu (tombol play situs, splash) WebView tetap bisa disentuh.
+  // Sebelum <video> asli ketemu, WebView ditutup layar hitam + tombol sendiri.
   bool get _has => _dur > 0;
 
   // Dibuat sekali supaya WebView tidak ikut dibangun ulang tiap 0,5 detik
@@ -187,7 +205,13 @@ class _PlayerPageState extends State<PlayerPage> {
   void initState() {
     super.initState();
     final w = WatchStore.instance.get(widget.aid, widget.epNo);
-    _start = (w == null || w.done) ? 0 : w.pos.floor();
+    _start = (w == null || (w.dur > 0 && w.pos >= w.dur - 15))
+        ? 0
+        : w.pos.floor();
+    // video tidak ketemu juga setelah 12 detik: buka penutup biar bisa disentuh
+    _giveUpTimer = Timer(const Duration(seconds: 12), () {
+      if (mounted) setState(() => _giveUp = true);
+    });
     // Catat ke riwayat setelah frame pertama selesai digambar
     WidgetsBinding.instance.addPostFrameCallback((_) {
       WatchStore.instance.record(
@@ -203,6 +227,14 @@ class _PlayerPageState extends State<PlayerPage> {
   void dispose() {
     _hide?.cancel();
     _markTimer?.cancel();
+    _giveUpTimer?.cancel();
+    // simpan posisi terakhir; ditunda supaya tidak membangun ulang UI saat dispose
+    if (_has && _pos > 0) {
+      final aid = widget.aid, ep = widget.epNo, pos = _pos, dur = _dur;
+      Future.microtask(
+        () => WatchStore.instance.saveProgress(aid, ep, pos, dur),
+      );
+    }
     super.dispose();
   }
 
@@ -247,6 +279,7 @@ class _PlayerPageState extends State<PlayerPage> {
         });
       }
     });
+    WatchStore.instance.saveProgress(widget.aid, widget.epNo, t, _dur);
     _arm(); // kontrol tetap tampil/sembunyi seperti sebelumnya
   }
 
@@ -305,23 +338,54 @@ class _PlayerPageState extends State<PlayerPage> {
         child: Stack(
           children: [
             Positioned.fill(child: _view),
-            if (_has && !_hostUi) Positioned.fill(child: _controls()),
-            if (_has && _hostUi)
-              Positioned(
-                top: 4,
-                right: 4,
-                child: IconButton(
-                  tooltip: 'Pakai kontrol sendiri',
-                  color: Colors.white70,
-                  icon: const Icon(Icons.tune_rounded),
-                  onPressed: () => setState(() => _hostUi = false),
-                ),
-              ),
+            if (_has) Positioned.fill(child: _controls()),
+            if (!_has && !_giveUp) Positioned.fill(child: _loading()),
           ],
         ),
       ),
     );
   }
+
+  // Tampilan sendiri selama video disiapkan, pemutar situs ada di belakangnya
+  Widget _loading() => ColoredBox(
+    color: Colors.black,
+    child: Stack(
+      children: [
+        const Center(child: CircularProgressIndicator(color: Colors.white)),
+        if (widget.full) Positioned(left: 16, top: 12, child: _label()),
+        Positioned(
+          right: 4,
+          bottom: 4,
+          child: IconButton(
+            color: Colors.white,
+            icon: Icon(
+              widget.full
+                  ? Icons.fullscreen_exit_rounded
+                  : Icons.fullscreen_rounded,
+            ),
+            onPressed: widget.onFullscreen,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _label() => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxWidth: MediaQuery.sizeOf(context).width * .7,
+    ),
+    child: Text(
+      'Eps ${widget.epNo} · ${widget.animeTitle}',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+        shadows: [Shadow(blurRadius: 6, color: Colors.black)],
+      ),
+    ),
+  );
 
   Widget _slot(Widget? child) => SizedBox(width: 52, child: child);
 
@@ -458,112 +522,104 @@ class _PlayerPageState extends State<PlayerPage> {
               ),
             ),
           ),
-        // Tombol atas dan bawah
+        // Judul (layar penuh) di kiri atas
+        if (_show && widget.full)
+          Positioned(left: 16, top: 12, child: IgnorePointer(child: _label())),
+        // Waktu, kecepatan, layar penuh, lalu garis progres paling bawah
         if (_show)
-          Positioned.fill(
-              child: Column(
-                children: [
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: IconButton(
-                      tooltip: 'Kontrol bawaan situs',
+          Positioned(
+            left: widget.full ? 16 : 10,
+            right: widget.full ? 16 : 10,
+            bottom: widget.full ? 10 : 0,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      '${_fmt(cur)} / ${_fmt(_dur)}',
+                      style: const TextStyle(color: white, fontSize: 12),
+                    ),
+                    const Spacer(),
+                    PopupMenuButton<double>(
+                      tooltip: 'Kecepatan',
+                      initialValue: _rate,
+                      onSelected: (r) {
+                        _cmd('rate', r);
+                        setState(() => _rate = r);
+                        _arm();
+                      },
+                      itemBuilder: (_) => [
+                        for (final r in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
+                          PopupMenuItem(value: r, child: Text('${r}x')),
+                      ],
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Text(
+                          '${_rate}x',
+                          style: const TextStyle(
+                            color: white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                    IconButton(
                       color: white,
-                      icon: const Icon(Icons.tune_rounded),
-                      onPressed: () => setState(() => _hostUi = true),
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(
+                        widget.full
+                            ? Icons.fullscreen_exit_rounded
+                            : Icons.fullscreen_rounded,
+                      ),
+                      onPressed: widget.onFullscreen,
+                    ),
+                  ],
+                ),
+                SizedBox(
+                  height: 20,
+                  child: SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 3,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 6,
+                      ),
+                      overlayShape: SliderComponentShape.noOverlay,
+                      activeTrackColor: Colors.red,
+                      inactiveTrackColor: Colors.white24,
+                      thumbColor: Colors.red,
+                    ),
+                    child: Slider(
+                      value: cur,
+                      max: _dur,
+                      onChangeStart: (v) {
+                        _hide?.cancel();
+                        setState(() {
+                          _drag = true;
+                          _dragVal = v;
+                        });
+                      },
+                      onChanged: (v) => setState(() => _dragVal = v),
+                      onChangeEnd: (v) {
+                        _cmd('seek', v);
+                        setState(() {
+                          _drag = false;
+                          _pos = v;
+                        });
+                        WatchStore.instance.saveProgress(
+                          widget.aid,
+                          widget.epNo,
+                          v,
+                          _dur,
+                        );
+                        _arm();
+                      },
                     ),
                   ),
-                  const Spacer(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      children: [
-                        Text(
-                          _fmt(cur),
-                          style: const TextStyle(color: white, fontSize: 12),
-                        ),
-                        Expanded(
-                          child: SliderTheme(
-                            data: SliderTheme.of(context).copyWith(
-                              trackHeight: 3,
-                              thumbShape: const RoundSliderThumbShape(
-                                enabledThumbRadius: 6,
-                              ),
-                              overlayShape: SliderComponentShape.noOverlay,
-                              activeTrackColor: Colors.red,
-                              inactiveTrackColor: Colors.white24,
-                              thumbColor: Colors.red,
-                            ),
-                            child: Slider(
-                              value: cur,
-                              max: _dur,
-                              onChangeStart: (v) {
-                                _hide?.cancel();
-                                setState(() {
-                                  _drag = true;
-                                  _dragVal = v;
-                                });
-                              },
-                              onChanged: (v) => setState(() => _dragVal = v),
-                              onChangeEnd: (v) {
-                                _cmd('seek', v);
-                                setState(() {
-                                  _drag = false;
-                                  _pos = v;
-                                });
-                                _arm();
-                              },
-                            ),
-                          ),
-                        ),
-                        Text(
-                          _fmt(_dur),
-                          style: const TextStyle(color: white, fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 12, right: 4),
-                    child: Row(
-                      children: [
-                        PopupMenuButton<double>(
-                          initialValue: _rate,
-                          onSelected: (r) {
-                            _cmd('rate', r);
-                            setState(() => _rate = r);
-                            _arm();
-                          },
-                          itemBuilder: (_) => [
-                            for (final r in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0])
-                              PopupMenuItem(value: r, child: Text('${r}x')),
-                          ],
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 10),
-                            child: Text(
-                              '${_rate}x',
-                              style: const TextStyle(
-                                color: white,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const Spacer(),
-                        IconButton(
-                          color: white,
-                          icon: Icon(
-                            widget.full
-                                ? Icons.fullscreen_exit_rounded
-                                : Icons.fullscreen_rounded,
-                          ),
-                          onPressed: widget.onFullscreen,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
+            ),
           ),
       ],
     );
