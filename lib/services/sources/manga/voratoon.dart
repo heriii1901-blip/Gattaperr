@@ -61,12 +61,21 @@ class VoraToon extends MangaSite {
   Future<List<SearchItem>> browse({
     String q = '',
     String sort = 'popular',
+    List<String> genres = const [],
   }) async {
+    final map = genres.isEmpty ? const <String, String>{} : await genreMap();
+    final picked = [
+      for (final g in genres)
+        if (map[g] != null) map[g]!,
+    ];
     final qs = StringBuffer('page=1');
     if (q.trim().isNotEmpty) {
       qs.write('&q=${Uri.encodeQueryComponent(q.trim())}');
     } else {
       qs.write('&sort=${sort == 'latest' ? 'new' : 'popular'}');
+    }
+    if (picked.isNotEmpty) {
+      qs.write('&genre=${Uri.encodeQueryComponent(picked.join(','))}');
     }
     final dto = (await _fetch('$base/browse?$qs'))
         .find((m) => m.containsKey('series') && m.containsKey('seriesMeta'));
@@ -75,6 +84,18 @@ class VoraToon extends MangaSite {
       for (final s in (dto['series'] as List? ?? const []))
         if (s is Map) _card(s),
     ];
+  }
+
+  @override
+  Future<Map<String, String>> genreMap() async {
+    final dto = (await _fetch('$base/browse'))
+        .find((m) => m.containsKey('genres'));
+    return {
+      for (final g in (dto?['genres'] as List? ?? const []))
+        if (g is Map && g['data'] is Map)
+          '${(g['data'] as Map)['name']}': '${(g['data'] as Map)['name']}'
+              .toLowerCase(),
+    };
   }
 
   Future<Map> _series(String raw) async {

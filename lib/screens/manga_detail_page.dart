@@ -1,6 +1,8 @@
 import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 
+import '../state/category_store.dart';
+import '../widgets/category_picker.dart';
 import '../data/manga_models.dart';
 import '../services/manga_cache.dart';
 import '../services/sources/manga/hub.dart';
@@ -185,6 +187,7 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
                     title: m?.title ?? 'Manga',
                     onBack: widget.onBack,
                     onRefresh: _refresh,
+                    onCategory: m == null ? null : () => _categories(m),
                   ),
                   if (_status == 'loading')
                     SliverToBoxAdapter(child: _Note('Memuat…', g.mu)),
@@ -441,6 +444,17 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
     ),
   );
 
+  // simpan ke kategori sekaligus masuk Koleksi kalau belum
+  Future<void> _categories(Manga m) async {
+    final key = CategoryStore.keyOf(mid: m.id);
+    final ids = await pickCategories(context, key);
+    if (ids == null) return;
+    CategoryStore.instance.setOf(key, ids);
+    if (ids.isNotEmpty && !widget.store.isFavManga(m.id)) {
+      widget.store.toggleFavManga(m);
+    }
+  }
+
   // 3 tombol ikon: favorit, buka di web, dan logo web sumber
   Widget _actions(Manga m, bool fav, GColors g) {
     final web = mangaWebUrl(m.id);
@@ -456,9 +470,9 @@ class _MangaDetailPageState extends State<MangaDetailPage> {
       child: Row(
         children: [
           IconButton.outlined(
-            tooltip: fav ? 'Hapus dari Koleksi' : 'Favorit',
             style: st(fav),
             onPressed: () => widget.store.toggleFavManga(m),
+            onLongPress: () => _categories(m),
             icon: Icon(
               fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             ),

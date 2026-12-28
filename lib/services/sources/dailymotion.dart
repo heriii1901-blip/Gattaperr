@@ -16,7 +16,7 @@ Future<List<SearchItem>> dailymotionSearch(String q) async {
   final url = Uri.https('api.dailymotion.com', '/videos', {
     'search': q,
     'fields': 'id,title,thumbnail_360_url,url,duration',
-    'limit': '24',
+    'limit': '100',
     'family_filter': 'true',
   }).toString();
   final r = await getJson(url);

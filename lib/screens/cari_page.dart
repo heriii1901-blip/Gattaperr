@@ -2,8 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../data/media_models.dart';
 import '../data/models.dart';
-import '../services/sources/anilist.dart' show anilistFilterSections;
+import '../services/sources/anilist.dart' show anilistFilterSections, anilistFind;
 import '../services/sources/manga/hub.dart';
 import '../services/sources/mangadex.dart' show mdFilterSections;
 import '../state/app_store.dart';
@@ -88,7 +89,7 @@ class _CariPageState extends State<CariPage> {
             ? anilistFilterSections()
             : site == kMangaDexKey
             ? mdFilterSections()
-            : Future.value(<String, List<String>>{}), // web scraper: belum ada filter genre
+            : mangaGenreSections(site),
         selected: _genres[cat] ?? const [],
       ),
     );
@@ -178,6 +179,38 @@ class _CariPageState extends State<CariPage> {
       return _body(context);
     },
   );
+
+  Future<void> _open(SearchItem it) async {
+    if (it.type == 'manga') {
+      widget.store.setCariManga(it.id);
+      return;
+    }
+    var aid = it.aid;
+    if (aid == null) {
+      // dari daftar terbaru situs: cocokkan judulnya ke AniList dulu
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Membuka…'),
+          duration: Duration(seconds: 1),
+        ),
+      );
+      try {
+        final found = await anilistFind(it.title);
+        aid = found.isEmpty ? null : found.first.aid;
+      } catch (_) {
+        aid = null;
+      }
+      if (!mounted) return;
+      if (aid == null) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('Detail "${it.title}" tidak ketemu')),
+        );
+        return;
+      }
+    }
+    widget.store.setCariView(aid);
+  }
 
   // tombol kecil di samping kolom cari (Filter + Lainnya), muncul di tab Anime dan Manga
   Widget _tools() => Row(
@@ -363,13 +396,7 @@ class _CariPageState extends State<CariPage> {
                   : SearchResults(
                       type: _cat,
                       state: cur,
-                      onOpen: (it) {
-                        if (it.type == 'manga') {
-                          widget.store.setCariManga(it.id);
-                        } else {
-                          widget.store.setCariView(it.aid);
-                        }
-                      },
+                      onOpen: _open,
                       cols: widget.store.gridCari,
                       onMore: () => _model.loadMore(_cat),
                     ),

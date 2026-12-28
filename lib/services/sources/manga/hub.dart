@@ -54,10 +54,23 @@ Future<List<SearchItem>> mangaBrowse(
   String srcKey, {
   String q = '',
   String sort = 'popular',
+  List<String> genres = const [],
 }) {
   final s = _siteByKey(srcKey);
   if (s == null) return Future.value(const []);
-  return s.browse(q: q, sort: sort);
+  return s.browse(q: q, sort: sort, genres: genres);
+}
+
+/// Isi lembar filter genre untuk satu situs scraper.
+Future<Map<String, List<String>>> mangaGenreSections(String srcKey) async {
+  final s = _siteByKey(srcKey);
+  if (s == null) return const {};
+  final names = (await s.genreMap()).keys.toList()..sort();
+  if (names.isEmpty) return const {};
+  final title = s.maxGenres == 0
+      ? 'Genre'
+      : 'Genre (situs ini hanya memakai ${s.maxGenres})';
+  return {title: names};
 }
 
 Future<Manga> mangaDetail(String id) {

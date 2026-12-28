@@ -21,9 +21,17 @@ class KomikAV extends MangaSite {
   Future<List<SearchItem>> browse({
     String q = '',
     String sort = 'popular',
+    List<String> genres = const [],
   }) async {
+    final map = genres.isEmpty ? const <String, String>{} : await genreMap();
+    final picked = [
+      for (final g in genres)
+        if (map[g] != null) map[g]!,
+    ];
     final String path;
-    if (q.trim().isNotEmpty) {
+    if (picked.isNotEmpty && q.trim().isEmpty) {
+      path = '/tax/genre/${picked.first}/';
+    } else if (q.trim().isNotEmpty) {
       path = '/search/${Uri.encodeComponent(q.trim())}/';
     } else if (sort == 'latest') {
       path = '/';
@@ -50,6 +58,21 @@ class KomikAV extends MangaSite {
       );
     }
     return out;
+  }
+
+  @override
+  int get maxGenres => 1;
+
+  @override
+  Future<Map<String, String>> genreMap() async {
+    final doc = await getDoc('$base/tax/genre/');
+    return {
+      for (final a in doc.querySelectorAll('a[href^="/tax/genre/"]'))
+        if (a.text.trim().isNotEmpty)
+          a.text.trim(): a.attributes['href']!
+              .replaceFirst('/tax/genre/', '')
+              .replaceAll('/', ''),
+    };
   }
 
   Manga _details(Document doc, String raw) {

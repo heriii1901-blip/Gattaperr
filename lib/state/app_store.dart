@@ -11,6 +11,7 @@ import '../data/models.dart';
 import '../services/manga_cache.dart';
 import '../services/sources/anilist.dart';
 import '../services/sources/manga/hub.dart' show mangaChapters;
+import 'category_store.dart';
 import 'read_store.dart';
 import 'watch_store.dart';
 
@@ -413,6 +414,7 @@ class AppStore extends ChangeNotifier {
     'koleksi': items.map((e) => e.toJson()).toList(),
     'tonton': WatchStore.instance.toBackup(),
     'baca': ReadStore.instance.toBackup(),
+    'kategori': CategoryStore.instance.toBackup(),
     'pengaturan': {
       'tema': _themeKey,
       'gridKoleksi': gridKoleksi,
@@ -449,6 +451,7 @@ class AppStore extends ChangeNotifier {
     _sp.setString(_kTheme, _themeKey);
     await WatchStore.instance.restoreBackup(j['tonton']);
     await ReadStore.instance.restoreBackup(j['baca']);
+    await CategoryStore.instance.restoreBackup(j['kategori']);
     setProfile('${p['nama'] ?? ''}', pic);
     _persist(); // simpan koleksi + kabari layar
   }

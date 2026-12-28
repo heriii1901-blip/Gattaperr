@@ -144,3 +144,30 @@ Future<Map<String, dynamic>> animasuEpisode(String epId) async {
     'download': <String, dynamic>{},
   };
 }
+
+/// Daftar "baru update" di halaman depan: semua link yang berisi gambar.
+Future<List<dynamic>> animasuHome() async {
+  final doc = await _fetch(kAnimasuBase);
+  final out = <dynamic>[];
+  final seen = <String>{};
+  for (final a in doc.querySelectorAll('a')) {
+    final img = a.querySelector('img');
+    final href = a.attributes['href'] ?? '';
+    if (img == null || href.isEmpty || href == '/' || href == kAnimasuBase) continue;
+    var title = (a.attributes['title'] ?? '').trim();
+    if (title.isEmpty) title = _t(a.querySelector('h2, h3, .tt, p'));
+    if (title.isEmpty) title = (img.attributes['alt'] ?? '').trim();
+    if (title.length < 3 || title.toLowerCase().contains('logo')) continue;
+    if (!seen.add(href)) continue;
+    out.add(<String, dynamic>{
+      'title': title,
+      'thumb': _abs(
+        img.attributes['data-src'] ??
+            img.attributes['data-original'] ??
+            img.attributes['src'] ??
+            '',
+      ),
+    });
+  }
+  return out;
+}

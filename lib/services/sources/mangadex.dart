@@ -262,3 +262,59 @@ Future<List<SearchItem>> mdFind(
         ),
   ];
 }
+
+/// Judul yang dapat chapter baru (Indonesia/Inggris) dalam 7 hari terakhir.
+/// Yang paling baru update di atas, tidak dobel.
+Future<List<SearchItem>> mdRecent() async {
+  final since = DateTime.now()
+      .toUtc()
+      .subtract(const Duration(days: 7))
+      .toIso8601String()
+      .split('.')
+      .first;
+  final ids = <String>[];
+  final seen = <String>{};
+  for (var off = 0; off < 500 && ids.length < 100; off += 100) {
+    final j = await _get('/chapter', {
+      'translatedLanguage[]': _langs,
+      'contentRating[]': _rating,
+      'createdAtSince': since,
+      'order[createdAt]': 'desc',
+      'limit': '100',
+      'offset': '$off',
+    });
+    final data = (j['data'] as List?) ?? const [];
+    for (final c in data) {
+      for (final r in (c['relationships'] as List?) ?? const []) {
+        if (r['type'] == 'manga' && seen.add('${r['id']}')) {
+          ids.add('${r['id']}');
+        }
+      }
+    }
+    if (data.length < 100) break;
+  }
+  if (ids.isEmpty) return const [];
+  final top = ids.take(100).toList();
+  final j = await _get('/manga', {
+    'ids[]': top,
+    'includes[]': 'cover_art',
+    'contentRating[]': _rating,
+    'limit': '100',
+  });
+  final by = <String, Manga>{
+    for (final d in (j['data'] as List?) ?? const [])
+      if (d is Map) '${d['id']}': _manga(d),
+  };
+  return [
+    for (final id in top)
+      if (by[id] != null)
+        SearchItem(
+          id: id,
+          type: 'manga',
+          title: by[id]!.title,
+          cover: by[id]!.cover,
+          sub: by[id]!.status,
+          source: 'MangaDex',
+        ),
+  ];
+}

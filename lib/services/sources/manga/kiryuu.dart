@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
@@ -44,7 +46,8 @@ class Kiryuu extends MangaSite {
 
   Future<http.Response> _post(
     String q,
-    String orderby, {
+    String orderby,
+    List<String> genres, {
     bool retry = true,
   }) async {
     final req =
@@ -58,7 +61,7 @@ class Kiryuu extends MangaSite {
             'inclusion': 'OR',
             'exclusion': 'OR',
             'page': '1',
-            'genre': '[]',
+            'genre': jsonEncode(genres),
             'genre_exclude': '[]',
             'author': '[]',
             'artist': '[]',
@@ -72,7 +75,7 @@ class Kiryuu extends MangaSite {
     final res = await http.Response.fromStream(
       await req.send().timeout(const Duration(seconds: 20)),
     );
-    if (res.statusCode != 200 && retry) return _post(q, orderby, retry: false);
+    if (res.statusCode != 200 && retry) return _post(q, orderby, genres, retry: false);
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('Kiryuu menolak (HTTP ${res.statusCode})');
     }
@@ -116,8 +119,18 @@ class Kiryuu extends MangaSite {
   Future<List<SearchItem>> browse({
     String q = '',
     String sort = 'popular',
+    List<String> genres = const [],
   }) async {
-    final res = await _post(q, sort == 'latest' ? 'updated' : 'popular');
+    final map = genres.isEmpty ? const <String, String>{} : await genreMap();
+    final picked = [
+      for (final g in genres)
+        if (map[g] != null) map[g]!,
+    ];
+    final res = await _post(
+      q,
+      sort == 'latest' ? 'updated' : 'popular',
+      picked,
+    );
     final doc = html_parser.parse(decode(res));
     final slugs = <String>[];
     for (final a in doc.querySelectorAll('a[href*="/manga/"]')) {
@@ -148,6 +161,18 @@ class Kiryuu extends MangaSite {
       for (final s in slugs)
         if (by[s] != null) _card(by[s]!),
     ];
+  }
+
+  @override
+  Future<Map<String, String>> genreMap() async {
+    final l = await getJsonBody(
+      '$base/wp-json/wp/v2/genre?per_page=100&orderby=count&order=desc',
+      headers: _xhr,
+    ) as List;
+    return {
+      for (final t in l)
+        if (t is Map) unescape('${t['name']}'): '${t['slug']}',
+    };
   }
 
   @override

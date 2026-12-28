@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/models.dart';
 import '../state/app_store.dart';
+import '../state/category_store.dart';
 import '../theme.dart';
 import '../widgets/media_grid.dart';
 import '../widgets/select_bar.dart';
@@ -20,8 +21,12 @@ class KoleksiPage extends StatefulWidget {
 }
 
 class _KoleksiPageState extends State<KoleksiPage>
-    with SingleTickerProviderStateMixin {
-  static const _tabs = {'anime': 'Anime', 'manga': 'Manga/Hwa/Hua'};
+    with TickerProviderStateMixin {
+  // tab = kategori, urutannya diatur di Profil -> Pengaturan -> Kategori
+  Map<String, String> get _tabs => {
+    for (final c in CategoryStore.instance.list) c.id: c.name,
+  };
+  String _sig = '';
   static const _sorts = {
     'baru': 'Terakhir ditambahkan',
     'lama': 'Pertama ditambahkan',
@@ -35,25 +40,45 @@ class _KoleksiPageState extends State<KoleksiPage>
   String _q = '';
   String _sort = 'baru';
   int _seenGenre = 0;
-  late final TabController _tc;
+  late TabController _tc;
 
   @override
   void initState() {
     super.initState();
     _seenGenre = widget.store.genreSeq;
-    final i = _tabs.keys.toList().indexOf(widget.store.cat);
+    _makeTabs();
+    widget.store.addListener(_onStore);
+    CategoryStore.instance.addListener(_onCategories);
+  }
+
+  void _makeTabs() {
+    final keys = _tabs.keys.toList();
+    final i = keys.indexOf(widget.store.cat);
+    _sig = keys.join(',');
     _tc = TabController(
-      length: _tabs.length,
+      length: keys.length,
       vsync: this,
       initialIndex: i < 0 ? 0 : i,
     );
     _tc.addListener(_onTab);
-    widget.store.addListener(_onStore);
+  }
+
+  void _onCategories() {
+    if (!mounted) return;
+    setState(() {
+      _sel.clear();
+      if (_tabs.keys.join(',') != _sig) {
+        final old = _tc;
+        _makeTabs();
+        WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      }
+    });
   }
 
   @override
   void dispose() {
     widget.store.removeListener(_onStore);
+    CategoryStore.instance.removeListener(_onCategories);
     _tc.dispose();
     _field.dispose();
     super.dispose();
@@ -131,7 +156,11 @@ class _KoleksiPageState extends State<KoleksiPage>
     final l = widget.store.items
         .where(
           (d) =>
-              d.t == key &&
+              (CategoryStore.isBuiltIn(key)
+                  ? d.t == key
+                  : CategoryStore.instance
+                        .of(CategoryStore.keyOf(aid: d.aid, mid: d.mid))
+                        .contains(key)) &&
               (q.isEmpty ||
                   d.n.toLowerCase().contains(q) ||
                   d.genres.any((x) => x.toLowerCase().contains(q))),
@@ -159,7 +188,9 @@ class _KoleksiPageState extends State<KoleksiPage>
           count: _sel.length,
           onClose: () => setState(_sel.clear),
           onAll: () => setState(
-            () => _sel.addAll(_listFor(widget.store.cat).map((d) => d.id)),
+            () => _sel.addAll(
+              _listFor(_tabs.keys.elementAt(_tc.index)).map((d) => d.id),
+            ),
           ),
           onDelete: _deleteSel,
         ),
@@ -250,15 +281,12 @@ class _KoleksiPageState extends State<KoleksiPage>
         );
       }
       final g = GColors.of(context);
-      final idx = _tabs.keys.toList().indexOf(store.cat);
-      return DefaultTabController(
-        length: _tabs.length,
-        initialIndex: idx < 0 ? 0 : idx,
-        child: Column(
+      return Column(
           children: [
             _header(context),
             if (store.refreshing) const LinearProgressIndicator(minHeight: 2),
             TabBar(
+              key: ValueKey('bar:$_sig'),
               controller: _tc,
               isScrollable: true,
               tabAlignment: TabAlignment.start,
@@ -270,6 +298,7 @@ class _KoleksiPageState extends State<KoleksiPage>
             ),
             Expanded(
               child: TabBarView(
+                key: ValueKey('view:$_sig'),
                 controller: _tc,
                 children: [
                   for (final key in _tabs.keys)
@@ -289,7 +318,7 @@ class _KoleksiPageState extends State<KoleksiPage>
                         return RefreshIndicator(
                           onRefresh: _refresh,
                           child: MediaGrid(
-                            type: key,
+                            type: key == 'manga' ? 'manga' : 'anime',
                             list: list,
                             onOpen: store.setView,
                             onOpenManga: store.setViewManga,
@@ -304,8 +333,7 @@ class _KoleksiPageState extends State<KoleksiPage>
               ),
             ),
           ],
-        ),
-      );
+        );
     },
   );
 }

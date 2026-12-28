@@ -2,6 +2,8 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../state/category_store.dart';
+import '../widgets/category_picker.dart';
 import '../data/media_models.dart';
 import '../services/anime.dart';
 import '../services/sources/otakudesu.dart';
@@ -282,6 +284,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
                 title: d?.title ?? 'Anime',
                 onBack: widget.onBack,
                 onRefresh: _load,
+                onCategory: d == null ? null : () => _categories(d),
               ),
               if (_status == 'loading')
                 SliverToBoxAdapter(child: _Note('Memuat…', g.mu)),
@@ -436,6 +439,15 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
     );
   }
 
+  // simpan ke kategori sekaligus masuk Koleksi kalau belum
+  Future<void> _categories(AnimeDetailData d) async {
+    final key = CategoryStore.keyOf(aid: d.aid);
+    final ids = await pickCategories(context, key);
+    if (ids == null) return;
+    CategoryStore.instance.setOf(key, ids);
+    if (ids.isNotEmpty && !widget.store.isFav(d.aid)) widget.store.toggleFav(d);
+  }
+
   Widget _actions(AnimeDetailData d, bool fav, GColors g) => Padding(
     padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
     child: Wrap(
@@ -444,6 +456,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
       children: [
         OutlinedButton.icon(
           onPressed: () => widget.store.toggleFav(d),
+          onLongPress: () => _categories(d),
           icon: Icon(
             fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             size: 18,

@@ -5,7 +5,7 @@ import 'source.dart';
 Future<List<SearchItem>> openverseSearch(String q) async {
   final url = Uri.https('api.openverse.org', '/v1/images/', {
     'q': q,
-    'page_size': '24',
+    'page_size': '20', // batas tanpa akun
     'mature': 'false',
   }).toString();
   final r = await getJson(url);

@@ -6,12 +6,14 @@ import 'screens/home_shell.dart';
 import 'services/prefetch.dart';
 import 'services/sources/manga/site_prefs.dart';
 import 'state/app_store.dart';
+import 'state/category_store.dart';
 import 'state/reader_prefs.dart';
 import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await SitePrefs.load();
+  await CategoryStore.instance.load();
   ReaderPrefs.instance; // muat pengaturan dari awal
   final store = await AppStore.load();
   prefetchCovers([

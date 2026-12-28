@@ -1,8 +1,10 @@
 import '../../data/media_models.dart';
 import 'anilist.dart';
+import 'commons.dart';
 import 'dailymotion.dart';
 import 'mangadex.dart';
 import 'openverse.dart';
+import 'peertube.dart';
 import 'source.dart';
 import 'wallhaven.dart';
 
@@ -10,8 +12,8 @@ import 'wallhaven.dart';
 const Map<String, List<Source>> kSources = {
   'anime': [anilist],
   'manga': [mangadex],
-  'video': [dailymotion],
-  'foto': [wallhaven, openverse],
+  'video': [dailymotion, peertube, commonsVideo],
+  'foto': [wallhaven, openverse, commonsPhoto],
 };
 
 class SearchResult {

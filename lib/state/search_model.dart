@@ -2,11 +2,12 @@ import 'package:flutter/foundation.dart';
 
 import '../data/media_models.dart';
 import '../data/models.dart';
+import '../services/latest_anime.dart';
 import '../services/prefetch.dart';
 import '../services/sources/anilist.dart';
 import '../services/sources/index.dart';
 import '../services/sources/manga/hub.dart';
-import '../services/sources/mangadex.dart' show mdFind, kMdFindPage;
+import '../services/sources/mangadex.dart' show mdFind, mdRecent, kMdFindPage;
 
 enum SearchStatus { idle, loading, done, error }
 
@@ -58,23 +59,26 @@ class SearchModel extends ChangeNotifier {
     // belum ngetik dan belum pakai filter/urutan = daftar terbaru
     final feed = q.trim().isEmpty && g.isEmpty && s == 'match';
     if (k == 'anime') {
-      return feed
-          ? anilistAiring(page: n)
-          : anilistFind(q, genres: g, sort: s, page: n);
+      if (!feed) return anilistFind(q, genres: g, sort: s, page: n);
+      return n > 1 ? Future.value(const <SearchItem>[]) : latestAnime();
     }
     if (site.isEmpty || site == kMangaDexKey) {
+      if (feed) {
+        return n > 1 ? Future.value(const <SearchItem>[]) : mdRecent();
+      }
       return mdFind(
         q,
         tags: g,
-        sort: feed ? 'newest' : s,
+        sort: s,
         offset: (n - 1) * kMdFindPage,
       );
     }
-    // web scraper: satu daftar saja (tanpa halaman berikutnya), genre belum didukung
+    // web scraper: satu daftar saja (tanpa halaman berikutnya)
     if (n > 1) return Future.value(const <SearchItem>[]);
     return mangaBrowse(
       site,
       q: q,
+      genres: g,
       sort: (feed || s == 'newest') ? 'latest' : 'popular',
     );
   }

@@ -27,19 +27,38 @@ class Shinigami extends MangaSite {
   Future<List<SearchItem>> browse({
     String q = '',
     String sort = 'popular',
+    List<String> genres = const [],
   }) async {
+    final map = genres.isEmpty ? const <String, String>{} : await genreMap();
+    final picked = [
+      for (final g in genres)
+        if (map[g] != null) map[g]!,
+    ];
     final p = <String, String>{'offset': '0', 'limit': '30'};
     if (q.trim().isNotEmpty) {
       p['q'] = q.trim();
     } else {
       p['sort'] = sort == 'latest' ? 'latest' : 'popularity';
     }
+    if (picked.isNotEmpty) p['genre'] = picked.join(',');
     final u = Uri.parse('$_api/v1/manga/list').replace(queryParameters: p);
     final j = await getJsonBody(u.toString(), headers: _h) as Map;
     return [
       for (final d in (j['data'] as List? ?? const []))
         if (d is Map) card('${d['manga_id']}', '${d['title']}', _cover(d)),
     ];
+  }
+
+  @override
+  Future<Map<String, String>> genreMap() async {
+    final j = await getJsonBody(
+      '$_api/v1/taxonomy/list?type=genre&limit=100&offset=0',
+      headers: _h,
+    ) as Map;
+    return {
+      for (final t in (j['data'] as List? ?? const []))
+        if (t is Map) '${t['name']}': '${t['slug']}',
+    };
   }
 
   @override

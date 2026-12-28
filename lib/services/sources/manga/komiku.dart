@@ -53,9 +53,24 @@ class Komiku extends MangaSite {
   Future<List<SearchItem>> browse({
     String q = '',
     String sort = 'popular',
+    List<String> genres = const [],
   }) async {
+    final map = genres.isEmpty ? const <String, String>{} : await genreMap();
+    final picked = [
+      for (final g in genres)
+        if (map[g] != null) map[g]!,
+    ];
     final String url;
-    if (q.trim().isNotEmpty) {
+    if (picked.isNotEmpty) {
+      url = Uri.parse('$_api/manga/').replace(
+        queryParameters: {
+          'genre': picked.first,
+          if (picked.length > 1) 'genre2': picked[1],
+          if (q.trim().isNotEmpty) 's': q.trim(),
+          'orderby': sort == 'latest' ? 'modified' : 'meta_value_num',
+        },
+      ).toString();
+    } else if (q.trim().isNotEmpty) {
       url = '$_api/manga/?s=${Uri.encodeQueryComponent(q.trim())}';
     } else if (sort == 'latest') {
       url = '$_api/manga/?orderby=modified';
@@ -64,6 +79,111 @@ class Komiku extends MangaSite {
     }
     return _list(await getDoc(url, headers: _ref));
   }
+
+  @override
+  int get maxGenres => 2;
+
+  @override
+  Future<Map<String, String>> genreMap() async => const {
+    'Academy': 'academy',
+    'Action': 'action',
+    'Adaptation': 'adaptation',
+    'Adult': 'adult',
+    'Adventure': 'adventure',
+    'apocalypse': 'apocalypse',
+    'Beasts': 'beasts',
+    'Blacksmith': 'blacksmith',
+    'Comedy': 'comedy',
+    'Comic': 'comic',
+    'Cooking': 'cooking',
+    'Crime': 'crime',
+    'Crossdressing': 'crossdressing',
+    'Dark Fantasy': 'dark-fantasy',
+    'Demons': 'demons',
+    'Doujinshi': 'doujinshi',
+    'Drama': 'drama',
+    'Ecchi': 'ecchi',
+    'Entertainment': 'entertainment',
+    'Fantasy': 'fantasy',
+    'Game': 'game',
+    'Gender Bender': 'gender-bender',
+    'Genderswap': 'genderswap',
+    'Genius': 'genius',
+    'Ghosts': 'ghosts',
+    'Gore': 'gore',
+    'Gyaru': 'gyaru',
+    'Harem': 'harem',
+    'Hentai': 'hentai',
+    'Historical': 'historical',
+    'Horror': 'horror',
+    'Isekai': 'isekai',
+    'Josei': 'josei',
+    'Knight': 'knight',
+    'Long Strip': 'long-strip',
+    'Magic': 'magic',
+    'Magical Girls': 'magical-girls',
+    'Manga': 'manga',
+    'Mangatoon': 'mangatoon',
+    'Manhwa': 'manhwa',
+    'Martial Art': 'martial-art',
+    'Martial Arts': 'martial-arts',
+    'Mature': 'mature',
+    'MC Rebirth': 'mc-rebirth',
+    'Mecha': 'mecha',
+    'Medical': 'medical',
+    'Military': 'military',
+    'Monster': 'monster',
+    'Monster girls': 'monster-girls',
+    'Monsters': 'monsters',
+    'Murim': 'murim',
+    'Music': 'music',
+    'Mystery': 'mystery',
+    'Office Workers': 'office-workers',
+    'One Shot': 'one-shot',
+    'Oneshot': 'oneshot',
+    'Police': 'police',
+    'Psychological': 'psychological',
+    'Regression': 'regression',
+    'Reincarnation': 'reincarnation',
+    'Revenge': 'revenge',
+    'Romance': 'romance',
+    'School': 'school',
+    'School life': 'school-life',
+    'Sci-fi': 'sci-fi',
+    'Seinen': 'seinen',
+    'Sexual Violence': 'sexual-violence',
+    'Shotacon': 'shotacon',
+    'Shoujo': 'shoujo',
+    'Shoujo Ai': 'shoujo-ai',
+    'Shoujo(G)': 'shoujog',
+    'Shounen': 'shounen',
+    'Shounen Ai': 'shounen-ai',
+    'Slice of Life': 'slice-of-life',
+    'Slow Life': 'slow-life',
+    'Smut': 'smut',
+    'Sport': 'sport',
+    'Sports': 'sports',
+    'Strategy': 'strategy',
+    'Super Power': 'super-power',
+    'Supernatural': 'supernatural',
+    'Survival': 'survival',
+    'Sword Fight': 'sword-fight',
+    'Sword Master': 'sword-master',
+    'Swormanship': 'swormanship',
+    'System': 'system',
+    'Thriller': 'thriller',
+    'Tragedy': 'tragedy',
+    'Trauma': 'trauma',
+    'Vampire': 'vampire',
+    'Villainess': 'villainess',
+    'Violence': 'violence',
+    'Web Comic': 'web-comic',
+    'Webtoon': 'webtoon',
+    'Webtoons': 'webtoons',
+    'Xianxia': 'xianxia',
+    'Xuanhuan': 'xuanhuan',
+    'Yuri': 'yuri',
+  };
 
   @override
   Future<Manga> detail(String raw) async {

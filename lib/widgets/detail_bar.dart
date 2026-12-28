@@ -11,6 +11,7 @@ class DetailBar extends StatelessWidget {
   final ScrollController controller; // controller dari CustomScrollView halaman ini
   final VoidCallback onBack;
   final VoidCallback onRefresh;
+  final VoidCallback? onCategory;
 
   /// Jarak scroll (piksel) tempat judul mulai muncul dan sudah penuh.
   /// Kalau muncul terlalu cepat/lambat, geser dua angka ini.
@@ -22,6 +23,7 @@ class DetailBar extends StatelessWidget {
     required this.controller,
     required this.onBack,
     required this.onRefresh,
+    this.onCategory,
     this.fadeFrom = 10,
     this.fadeTo = 50,
   });
@@ -66,14 +68,15 @@ class DetailBar extends StatelessWidget {
           icon: const Icon(Icons.more_vert_rounded),
           onSelected: (v) {
             if (v == 'refresh') onRefresh();
+            if (v == 'category') onCategory?.call();
           },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'refresh', child: Text('Muat ulang')),
-            PopupMenuItem(
-              value: 'soon',
-              enabled: false,
-              child: Text('Fitur lain segera hadir'),
-            ),
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'refresh', child: Text('Muat ulang')),
+            if (onCategory != null)
+              const PopupMenuItem(
+                value: 'category',
+                child: Text('Atur kategori'),
+              ),
           ],
         ),
       ],

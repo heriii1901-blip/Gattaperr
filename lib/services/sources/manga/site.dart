@@ -27,7 +27,17 @@ abstract class MangaSite {
   /// Alamat yang dipakai kode lain. Bisa diubah dari Pengaturan → Sumber.
   String get base => SitePrefs.base(key, defaultBase);
   /// Daftar judul. q kosong = daftar populer/terbaru. sort: popular | latest.
-  Future<List<SearchItem>> browse({String q = '', String sort = 'popular'});
+  Future<List<SearchItem>> browse({
+    String q = '',
+    String sort = 'popular',
+    List<String> genres = const [],
+  });
+
+  /// Genre yang didukung situs: nama tampil -> nilai yang dikirim.
+  Future<Map<String, String>> genreMap() async => const {};
+
+  /// Berapa genre sekaligus yang diterima situs (0 = bebas).
+  int get maxGenres => 0;
 
   Future<Manga> detail(String raw);
 
