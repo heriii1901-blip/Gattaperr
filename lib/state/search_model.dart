@@ -132,7 +132,9 @@ class SearchModel extends ChangeNotifier {
                 SearchStatus.done,
                 r.items,
                 r.failed,
-                paged(k) && r.items.length >= _size(k),
+                paged(k) &&
+                    !(k == 'anime' && q.isEmpty && !special(k)) &&
+                    r.items.length >= _size(k),
               ),
             };
             _notify();
