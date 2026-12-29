@@ -36,39 +36,85 @@ Future<({T? data, bool cancelled})> _loading<T>(
 }
 
 /// Buka episode terakhir (posisi detik diurus pemutar).
-/// Kalau sudah tamat, lanjut ke episode berikutnya.
-/// false = gagal dimuat.
+/// Halaman tonton langsung terbuka, datanya disiapkan di dalamnya.
 Future<bool> resumeAnime(BuildContext context, WatchState w) async {
-  final r = await _loading(context, () async {
-    final d = await getAnimeDetail(w.aid);
-    var eps = quickEpisodes(d);
-    var page = 1;
-    while (true) {
-      final p = await getEpisodes(d, page);
-      eps = mergeEpisodes(eps, p.items);
-      // berhenti kalau halaman yang memuat episode tujuan sudah kebaca
-      if (!p.hasNext || p.items.isEmpty || p.items.last.no > w.ep) break;
-      page++;
-    }
-    if (!eps.any((e) => e.no == w.ep)) {
-      eps = mergeEpisodes(eps, [EpisodeItem(no: w.ep)]);
-    }
-    return (anime: d, eps: eps);
-  });
-  if (r.cancelled) return true;
-  final x = r.data;
-  if (x == null || !context.mounted) return false;
-
-  var no = w.ep;
-  if (w.done) {
-    no = x.eps.map((e) => e.no).firstWhere((n) => n > w.ep, orElse: () => w.ep);
-  }
   Navigator.of(context).push(
     MaterialPageRoute(
-      builder: (_) => WatchPage(anime: x.anime, eps: x.eps, epNo: no),
+      builder: (_) => _ResumeWatch(aid: w.aid, ep: w.ep, done: w.done),
     ),
   );
   return true;
+}
+
+class _ResumeWatch extends StatefulWidget {
+  final int aid;
+  final int ep;
+  final bool done;
+  const _ResumeWatch({
+    required this.aid,
+    required this.ep,
+    required this.done,
+  });
+
+  @override
+  State<_ResumeWatch> createState() => _ResumeWatchState();
+}
+
+class _ResumeWatchState extends State<_ResumeWatch> {
+  late Future<({AnimeDetailData anime, List<EpisodeItem> eps, int no})> _f;
+
+  @override
+  void initState() {
+    super.initState();
+    _f = _prepare();
+  }
+
+  Future<({AnimeDetailData anime, List<EpisodeItem> eps, int no})>
+  _prepare() async {
+    final d = await savedDetail(widget.aid) ?? await getAnimeDetail(widget.aid);
+    // cukup daftar nomor, halaman tonton tidak butuh judul episode
+    var eps = quickEpisodes(d);
+    if (!eps.any((e) => e.no == widget.ep)) {
+      eps = mergeEpisodes(eps, [
+        for (var i = 1; i <= widget.ep; i++) EpisodeItem(no: i),
+      ]);
+    }
+    var no = widget.ep;
+    if (widget.done && eps.any((e) => e.no == no + 1)) no++;
+    return (anime: d, eps: eps, no: no);
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _f,
+    builder: (context, snap) {
+      final ready = snap.connectionState == ConnectionState.done;
+      final x = ready ? snap.data : null;
+      if (x != null) {
+        return WatchPage(anime: x.anime, eps: x.eps, epNo: x.no);
+      }
+      return Scaffold(
+        appBar: AppBar(title: Text('Eps ${widget.ep}')),
+        body: Center(
+          child: !ready
+              ? const CircularProgressIndicator()
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('Gagal memuat. Cek koneksi internet.'),
+                    const SizedBox(height: 12),
+                    FilledButton(
+                      onPressed: () => setState(() {
+                        _f = _prepare();
+                      }),
+                      child: const Text('Coba lagi'),
+                    ),
+                  ],
+                ),
+        ),
+      );
+    },
+  );
 }
 
 /// Buka chapter terakhir (halaman diurus pembaca).
