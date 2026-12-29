@@ -9,6 +9,7 @@ import '../data/manga_models.dart';
 import '../services/sources/manga/hub.dart';
 import '../state/read_store.dart';
 import '../state/reader_prefs.dart';
+import '../widgets/comic_loader.dart';
 
 /// Pembaca manga layar penuh.
 /// Mode: ltr, rtl, vertical (per halaman), webtoon, gap (webtoon berjarak).
@@ -1196,7 +1197,8 @@ class _PicState extends State<_Pic> {
           : SizedBox(
               height: fill ? 420 : null,
               child: Center(
-                child: CircularProgressIndicator(
+                child: ComicLoader(
+                  color: widget.color,
                   value: p.expectedTotalBytes == null
                       ? null
                       : p.cumulativeBytesLoaded / p.expectedTotalBytes!,
