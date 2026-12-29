@@ -33,8 +33,10 @@ String _slug(String link, String key) =>
     RegExp('/$key/([^/]+)').firstMatch(link)?.group(1) ?? '';
 
 /// Daftar "baru update" (anime yang lagi tayang) dari halaman depan.
-Future<List<dynamic>> otakuHome() async {
-  final doc = await _fetch(kOtakudesuBase);
+Future<List<dynamic>> otakuHome([int page = 1]) async {
+  final doc = await _fetch(page == 1
+      ? kOtakudesuBase
+      : '${kOtakudesuBase}ongoing-anime/page/$page/');
   final blocks = doc.querySelector('.venz')?.children ?? const <Element>[];
   if (blocks.isEmpty) return const [];
   final out = <dynamic>[];
