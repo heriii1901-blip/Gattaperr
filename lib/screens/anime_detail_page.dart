@@ -250,13 +250,14 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
         _d = det;
         _status = 'done';
         _eps = quickEpisodes(det);
-        _epsLoading = true;
+        _epsLoading = _eps.isEmpty;
       });
       prefetchStream(det); // siapin pencocokan situs tonton di latar belakang
       _dates = {};
       episodeDates(det).then((m) {
         if (mounted && token == _run) setState(() => _dates = m);
       });
+      if (_eps.isNotEmpty) return; // nomor sudah ada, tidak perlu Jikan
       final r = await getEpisodes(det, 1);
       if (!mounted || token != _run) return;
       setState(() {
