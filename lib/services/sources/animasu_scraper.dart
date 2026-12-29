@@ -146,8 +146,9 @@ Future<Map<String, dynamic>> animasuEpisode(String epId) async {
 }
 
 /// Daftar "baru update" di halaman depan: semua link yang berisi gambar.
-Future<List<dynamic>> animasuHome() async {
-  final doc = await _fetch(kAnimasuBase);
+Future<List<dynamic>> animasuHome([int page = 1]) async {
+  final doc = await _fetch(
+      page == 1 ? kAnimasuBase : '${kAnimasuBase}page/$page/');
   final out = <dynamic>[];
   final seen = <String>{};
   for (final a in doc.querySelectorAll('a')) {
