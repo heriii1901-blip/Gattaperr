@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/manga_models.dart';
 import '../data/models.dart';
 import '../screens/manga_detail_page.dart';
+import '../services/resume.dart';
 import '../state/app_store.dart';
 import '../state/read_store.dart';
 import '../theme.dart';
@@ -55,6 +56,11 @@ class _MangaHistoryState extends State<MangaHistory> {
     );
   }
 
+  Future<void> _resume(String mid) async {
+    final ok = await resumeManga(context, mid);
+    if (!ok && mounted) _open(mid);
+  }
+
   @override
   Widget build(BuildContext context) {
     final g = GColors.of(context);
@@ -86,20 +92,25 @@ class _MangaHistoryState extends State<MangaHistory> {
                         for (final m in items)
                           InkWell(
                             borderRadius: BorderRadius.circular(14),
-                            onTap: () => selecting ? _toggle(m.mid) : _open(m.mid),
+                            onTap: () => selecting ? _toggle(m.mid) : _resume(m.mid),
                             onLongPress: () => _toggle(m.mid),
                             onSecondaryTap: () => _toggle(m.mid),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(vertical: 8),
                               child: Row(
                                 children: [
-                                  SizedBox(
-                                    width: 56,
-                                    height: 84,
-                                    child: CoverBox(
-                                      name: m.title,
-                                      url: m.cover,
-                                      radius: 6,
+                                  GestureDetector(
+                                    onTap: () => selecting
+                                        ? _toggle(m.mid)
+                                        : _open(m.mid),
+                                    child: SizedBox(
+                                      width: 56,
+                                      height: 84,
+                                      child: CoverBox(
+                                        name: m.title,
+                                        url: m.cover,
+                                        radius: 6,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 14),
