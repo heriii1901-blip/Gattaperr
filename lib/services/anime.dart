@@ -4,10 +4,72 @@ import 'disk_cache.dart';
 import 'sources/anilist.dart';
 import 'sources/jikan.dart';
 
-/// Detail anime: data utama dari AniList.
+/// Detail anime: data utama dari AniList. Hasilnya ikut disimpan di perangkat.
 Future<AnimeDetailData> getAnimeDetail(int aid) =>
-    cached('detail:$aid', () => anilistDetail(aid));
+    cached('detail:$aid', () async {
+      final d = await anilistDetail(aid);
+      DiskCache.put('adet:$aid', _detailJson(d));
+      return d;
+    });
 
+Map<String, dynamic> _detailJson(AnimeDetailData d) => {
+  'aid': d.aid,
+  'mal': d.malId,
+  't': d.title,
+  'alt': d.altTitle,
+  'c': d.cover,
+  'd': d.description,
+  'g': d.genres,
+  'st': d.studios,
+  'src': d.source,
+  's': d.status,
+  'f': d.format,
+  'y': d.year,
+  'e': d.episodes,
+  'sc': d.score,
+  'ne': d.nextEp == null ? null : [d.nextEp!.episode, d.nextEp!.airingAt],
+  'l': [for (final s in d.streams) [s.site, s.url]],
+  'syn': d.synonyms,
+};
+
+/// Detail yang tersimpan di perangkat, tanpa internet.
+/// null kalau belum ada, atau sudah ada episode baru yang tayang sejak disimpan.
+Future<AnimeDetailData?> savedDetail(int aid) async {
+  final j = await DiskCache.get('adet:$aid', const Duration(days: 90));
+  if (j is! Map) return null;
+  try {
+    final ne = j['ne'] as List?;
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    if (ne != null && (ne[1] as num) <= now) return null;
+    List<String> strings(Object? v) => [for (final x in (v as List)) '$x'];
+    return AnimeDetailData(
+      aid: (j['aid'] as num).toInt(),
+      malId: (j['mal'] as num?)?.toInt(),
+      title: '${j['t']}',
+      altTitle: '${j['alt']}',
+      cover: '${j['c']}',
+      description: '${j['d']}',
+      genres: strings(j['g']),
+      studios: strings(j['st']),
+      source: '${j['src']}',
+      status: '${j['s']}',
+      format: '${j['f']}',
+      year: (j['y'] as num?)?.toInt(),
+      episodes: (j['e'] as num?)?.toInt(),
+      score: (j['sc'] as num?)?.toInt(),
+      nextEp: ne == null
+          ? null
+          : NextEp((ne[0] as num).toInt(), (ne[1] as num).toInt()),
+      streams: [
+        for (final s in (j['l'] as List))
+          StreamLink('${(s as List)[0]}', '${s[1]}'),
+      ],
+      synonyms: strings(j['syn']),
+    );
+  } catch (_) {
+    return null;
+  }
+}
 // Cadangan kalau Jikan gagal/kosong: daftar bernomor dari jumlah episode AniList
 List<EpisodeItem> _numbered(AnimeDetailData d) {
   final total = d.episodes ?? (d.nextEp != null ? d.nextEp!.episode - 1 : 0);
