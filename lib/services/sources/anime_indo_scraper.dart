@@ -114,8 +114,9 @@ Future<Map<String, dynamic>> animeIndoEpisode(String epId) async {
 }
 
 /// Daftar "baru update" di halaman depan: semua link yang berisi gambar.
-Future<List<dynamic>> animeIndoHome() async {
-  final doc = await _fetch(kAnimeIndoBase);
+Future<List<dynamic>> animeIndoHome([int page = 1]) async {
+  final doc = await _fetch(
+      page == 1 ? kAnimeIndoBase : '${kAnimeIndoBase}page/$page/');
   final out = <dynamic>[];
   final seen = <String>{};
   for (final a in doc.querySelectorAll('a')) {
