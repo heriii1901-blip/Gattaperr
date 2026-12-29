@@ -219,7 +219,7 @@ Future<List<Map<String, String>>> _episodesCached(
   String id, {
   bool fresh = false,
 }) {
-  final key = 'eps:${site.name}:$id';
+  final key = 'eps2:${site.name}:$id'; // eps2 = sudah ada tanggal
   if (fresh) uncache(key);
   return cached<List<Map<String, String>>>(key, () async {
     if (!fresh) {
@@ -232,6 +232,34 @@ Future<List<Map<String, String>>> _episodesCached(
     if (l.isNotEmpty) await DiskCache.put(key, l);
     return l;
   });
+}
+
+/// Tanggal rilis sub Indo per nomor episode (dd/mm/yyyy), dari Otakudesu.
+/// Kosong kalau judulnya tidak ketemu atau situsnya gagal.
+Future<Map<int, String>> episodeDates(AnimeDetailData a) async {
+  Map<int, String> read(List<Map<String, String>> list) {
+    final out = <int, String>{};
+    for (final e in list) {
+      final no = _epNo(e);
+      final date = e['date'] ?? '';
+      if (no != null && date.isNotEmpty) out[no] = date;
+    }
+    return out;
+  }
+
+  try {
+    final site = _sites.first;
+    final id = await _animeIdCached(site, a);
+    var out = read(await _episodesCached(site, id));
+    // ada episode baru yang belum masuk simpanan: ambil ulang sekali
+    final aired = a.nextEp == null ? 0 : a.nextEp!.episode - 1;
+    if (aired > 0 && !out.containsKey(aired)) {
+      out = read(await _episodesCached(site, id, fresh: true));
+    }
+    return out;
+  } catch (_) {
+    return {};
+  }
 }
 
 /// Dipanggil pas halaman detail kebuka: cocokin judul dan ambil daftar episode di tiap
