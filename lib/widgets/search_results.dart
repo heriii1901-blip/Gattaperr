@@ -7,13 +7,6 @@ import 'anime_card.dart';
 import 'common.dart';
 import 'media_grid.dart' show animeGridDelegate;
 
-const _gridAnime = SliverGridDelegateWithMaxCrossAxisExtent(
-  maxCrossAxisExtent: 150,
-  childAspectRatio: 2 / 3,
-  mainAxisSpacing: 10,
-  crossAxisSpacing: 10,
-);
-
 /// Hasil pencarian online: grid cover (anime), grid ala Pinterest (video & foto),
 /// plus kondisi loading / kosong / error.
 class SearchResults extends StatelessWidget {
@@ -46,7 +39,9 @@ class SearchResults extends StatelessWidget {
       ),
     );
 
-    if (state.status == SearchStatus.loading) return _Skeleton(type: type);
+    if (state.status == SearchStatus.loading) {
+      return _Skeleton(type: type, cols: cols);
+    }
     if (state.status == SearchStatus.error) {
       return msg('Gagal memuat hasil. Cek koneksi lalu coba lagi.');
     }
@@ -191,7 +186,8 @@ class _MediaResult extends StatelessWidget {
 
 class _Skeleton extends StatelessWidget {
   final String type;
-  const _Skeleton({required this.type});
+  final int cols;
+  const _Skeleton({required this.type, required this.cols});
 
   @override
   Widget build(BuildContext context) {
@@ -208,10 +204,10 @@ class _Skeleton extends StatelessWidget {
     );
     if (type == 'anime' || type == 'manga') {
       return GridView.builder(
-        padding: pad,
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, kNavSpace),
         physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: _gridAnime,
-        itemCount: 6,
+        gridDelegate: animeGridDelegate(cols),
+        itemCount: 12,
         itemBuilder: (_, __) => box(2 / 3),
       );
     }
