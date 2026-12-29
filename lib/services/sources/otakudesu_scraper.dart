@@ -78,6 +78,24 @@ Future<List<dynamic>> otakuSearch(String q) async {
   return out;
 }
 
+const _months = {
+  'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'mei': 5, 'may': 5, 'jun': 6,
+  'jul': 7, 'agu': 8, 'aug': 8, 'sep': 9, 'okt': 10, 'oct': 10, 'nov': 11,
+  'des': 12, 'dec': 12,
+};
+
+// "28 Desember,2026" -> "28/12/2026". Kosong kalau tidak ada tanggal.
+String _date(String s) {
+  final re = RegExp(r'(\d{1,2})\s+([A-Za-z]{3,})\s*,?\s*(\d{4})');
+  for (final m in re.allMatches(s)) {
+    final month = _months[m.group(2)!.substring(0, 3).toLowerCase()];
+    if (month == null) continue;
+    return '${m.group(1)!.padLeft(2, '0')}/'
+        '${'$month'.padLeft(2, '0')}/${m.group(3)}';
+  }
+  return '';
+}
+
 /// Daftar episode satu anime.
 Future<List<Map<String, String>>> otakuEpisodes(String id) async {
   final doc = await _fetch('${kOtakudesuBase}anime/$id/');
@@ -87,7 +105,13 @@ Future<List<Map<String, String>>> otakuEpisodes(String id) async {
     final href = a.attributes['href'] ?? '';
     final epId = _slug(href, 'episode');
     if (epId.isEmpty || !seen.add(epId)) continue;
-    out.add({'title': _t(a), 'id': epId, 'link': href});
+    // tanggal upload ada di baris <li> yang sama, di luar link judul
+    Element? li = a.parent;
+    while (li != null && li.localName != 'li') {
+      li = li.parent;
+    }
+    final date = li == null ? '' : _date(li.text.replaceFirst(a.text, ' '));
+    out.add({'title': _t(a), 'id': epId, 'link': href, 'date': date});
   }
   return out;
 }
