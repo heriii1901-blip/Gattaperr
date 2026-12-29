@@ -133,6 +133,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
   AnimeDetailData? _d;
   String _status = 'loading'; // loading | done | error
   List<EpisodeItem> _eps = [];
+  Map<int, String> _dates = {}; // tanggal rilis sub Indo per episode
   int _page = 0;
   bool _hasNext = false;
   bool _epsLoading = false;
@@ -252,6 +253,10 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
         _epsLoading = true;
       });
       prefetchStream(det); // siapin pencocokan situs tonton di latar belakang
+      _dates = {};
+      episodeDates(det).then((m) {
+        if (mounted && token == _run) setState(() => _dates = m);
+      });
       final r = await getEpisodes(det, 1);
       if (!mounted || token != _run) return;
       setState(() {
@@ -409,7 +414,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
                       final e = _newestFirst ? _eps[_eps.length - 1 - i] : _eps[i];
                       return EpisodeCard(
                         aid: d.aid,
-                        ep: e,
+                        ep: EpisodeItem(no: e.no, aired: _dates[e.no] ?? ''),
                         onTap: () => _openEp(e),
                       );
                     },
