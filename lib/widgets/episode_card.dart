@@ -23,10 +23,13 @@ class EpisodeCard extends StatelessWidget {
     // redup begitu sudah ditonton sedikit pun
     final started = done || (w?.seen ?? false) || (w != null && w.progress > 0);
     final shown = w?.bar ?? 0.0;
+    // gaya kartu chapter manga: "IN - 30/08/2026 • Menit: 12:30"
+    String two(int x) => x.toString().padLeft(2, '0');
+    final pos = w == null || done ? 0 : w.pos.toInt();
     final sub = [
-      if (ep.filler) 'Filler',
-      ep.title.isNotEmpty ? ep.title : ep.aired,
-    ].where((e) => e.isNotEmpty).join(' • ');
+      ep.aired.isEmpty ? 'IN' : 'IN - ${ep.aired}',
+      if (pos > 0) 'Menit: ${two(pos ~/ 60)}:${two(pos % 60)}',
+    ].join(' • ');
     void toggle() => WatchStore.instance.toggleDone(aid, ep.no);
 
     return Material(
@@ -44,7 +47,7 @@ class EpisodeCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -56,8 +59,8 @@ class EpisodeCard extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  if (sub.isNotEmpty)
-                    Text(
+                  const SizedBox(height: 4),
+                  Text(
                       sub,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
