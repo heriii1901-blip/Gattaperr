@@ -6,6 +6,7 @@ import '../state/watch_store.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/manga_history.dart';
+import '../services/resume.dart';
 import 'anime_detail_page.dart';
 
 const _bln = [
@@ -48,6 +49,11 @@ class _RiwayatPageState extends State<RiwayatPage> {
       ),
     ),
   );
+
+  Future<void> _resume(WatchState w) async {
+    final ok = await resumeAnime(context, w);
+    if (!ok && mounted) _open(w.aid);
+  }
 
   void _toggle(int aid) {
     setState(() {
@@ -218,17 +224,20 @@ class _RiwayatPageState extends State<RiwayatPage> {
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       // lagi mode seleksi: tap = pilih/batal pilih; tahan lama = mulai seleksi
-      onTap: selecting ? () => _toggle(w.aid) : () => _open(w.aid),
+      onTap: selecting ? () => _toggle(w.aid) : () => _resume(w),
       onLongPress: () => _toggle(w.aid),
       onSecondaryTap: () => _toggle(w.aid),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
           children: [
-            SizedBox(
-              width: 66,
-              height: 94,
-              child: CoverBox(name: w.title, url: w.cover, radius: 10),
+            GestureDetector(
+              onTap: () => selecting ? _toggle(w.aid) : _open(w.aid),
+              child: SizedBox(
+                width: 66,
+                height: 94,
+                child: CoverBox(name: w.title, url: w.cover, radius: 10),
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
