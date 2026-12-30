@@ -21,6 +21,7 @@ import '../widgets/repo_browser.dart';
 import '../widgets/search_results.dart';
 import 'anime_detail_page.dart';
 import 'manga_detail_page.dart';
+import 'source_page.dart';
 
 const _debounce = Duration(
   milliseconds: 600,
@@ -148,16 +149,17 @@ class _CariPageState extends State<CariPage> {
   }
 
   void _openSource(String key) {
-    _deb?.cancel();
-    _ctl.clear();
-    setState(() {
-      _q = '';
-      _mangaSite = key;
-      _genres['manga'] = [];
-      _sorts['manga'] = 'match';
-    });
-    RepoStore.instance.setMode(false);
-    _run();
+    final found = mangaSourceChoices().where((s) => s.key == key);
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SourcePage(
+          sourceKey: key,
+          title: found.isEmpty ? key.replaceFirst('ts~', '') : found.first.name,
+          store: widget.store,
+        ),
+      ),
+    );
   }
 
   void _onMore(String v) {
