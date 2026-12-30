@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../screens/web_source_page.dart';
 import '../services/sources/manga/hub.dart';
 import '../services/sources/manga/themesia.dart';
 import '../state/repo_store.dart';
@@ -49,6 +50,10 @@ class _RepoBrowserState extends State<RepoBrowser> {
     if (!mounted) return;
     if (key != null) {
       widget.onOpenSource(key);
+    } else if (host.isNotEmpty && !e.nsfw) {
+      Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => WebSourcePage(title: e.name, url: e.site),
+      ));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('${e.name} belum bisa dibaca di app')),
