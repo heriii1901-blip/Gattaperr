@@ -111,8 +111,7 @@ class _RepoBrowserState extends State<RepoBrowser> {
         final seen = <String>{};
         final list = [
           for (final e in snap.data!.expand((x) => x))
-            if (!e.nsfw &&
-                (_lang == 'semua' || e.lang == _lang) &&
+            if ((_lang == 'semua' || _lang == 'all' || e.lang == _lang) &&
                 _match(e) &&
                 seen.add(e.pkg))
               e,
