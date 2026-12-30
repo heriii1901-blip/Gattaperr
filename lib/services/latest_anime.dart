@@ -20,6 +20,11 @@ String _clean(String t) => t
         RegExp(r'\(?\b(subtitle indonesia|sub indo)\b\)?', caseSensitive: false), '')
     .trim();
 
+// Link menu situs yang ikut terbaca sebagai anime.
+final _menuRe = RegExp(
+    r'\b(anime|genre|movie|donghua)\s*list\b|\bjadwal\s+rilis\b|^(anime\s+movie?|genre|jadwal)$',
+    caseSensitive: false);
+
 // Kunci pembanding judul. Nomor season tetap dipertahankan.
 String _key(String t) => t
     .toLowerCase()
@@ -38,7 +43,7 @@ Future<List<_Raw>> _collect(Future<List<dynamic>> Function(int page) fetch) asyn
         final raw = '${m['title']}';
         final title = _clean(raw);
         final key = _key(title);
-        if (key.isEmpty || !seen.add(key)) continue;
+        if (key.isEmpty || _menuRe.hasMatch(title) || !seen.add(key)) continue;
         final ep = _epRe.firstMatch('${m['episode'] ?? raw}')?.group(1) ?? '';
         out.add((key: key, title: title, cover: '${m['thumb'] ?? ''}', ep: ep));
         added++;
