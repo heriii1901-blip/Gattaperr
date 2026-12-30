@@ -29,7 +29,7 @@ class _RepoBrowserState extends State<RepoBrowser> {
   final store = RepoStore.instance;
   bool _search = false;
   String _q = '';
-  String _lang = 'id';
+  String _lang = 'semua';
 
   bool _match(Ext e) =>
       e.name.toLowerCase().contains(_q.toLowerCase());
@@ -64,7 +64,30 @@ class _RepoBrowserState extends State<RepoBrowser> {
             height: 40,
             errorBuilder: (_, __, ___) => const Icon(Icons.extension_rounded)),
         title: Text(e.name),
-        subtitle: Text('${e.lang.toUpperCase()} • ${e.version}'),
+        subtitle: Row(
+          children: [
+            Text('${e.lang.toUpperCase()} • ${e.version}'),
+            if (e.nsfw) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(
+                  color: Colors.red.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(color: Colors.red.withOpacity(0.6)),
+                ),
+                child: const Text(
+                  '18+',
+                  style: TextStyle(
+                    color: Colors.red,
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
         trailing: trailing,
       );
 
