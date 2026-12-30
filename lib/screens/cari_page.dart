@@ -11,11 +11,13 @@ import '../services/sources/mangadex.dart' show mdFilterSections;
 import '../services/anime.dart';
 import '../state/app_store.dart';
 import '../state/category_store.dart';
+import '../state/repo_store.dart';
 import '../state/search_model.dart';
 import '../theme.dart';
 import '../widgets/cat_pills.dart';
 import '../widgets/category_picker.dart';
 import '../widgets/common.dart';
+import '../widgets/repo_browser.dart';
 import '../widgets/search_results.dart';
 import 'anime_detail_page.dart';
 import 'manga_detail_page.dart';
@@ -145,8 +147,24 @@ class _CariPageState extends State<CariPage> {
     setState(() {});
   }
 
+  void _openSource(String key) {
+    _deb?.cancel();
+    _ctl.clear();
+    setState(() {
+      _q = '';
+      _mangaSite = key;
+      _genres['manga'] = [];
+      _sorts['manga'] = 'match';
+    });
+    RepoStore.instance.setMode(false);
+    _run();
+  }
+
   void _onMore(String v) {
-    if (v == 'reload') {
+    if (v == 'repo') {
+      _deb?.cancel();
+      RepoStore.instance.setMode(true);
+    } else if (v == 'reload') {
       _run();
     } else if (v == 'clear') {
       setState(() {
@@ -282,6 +300,11 @@ class _CariPageState extends State<CariPage> {
               child: Text(e.value),
             ),
           const PopupMenuDivider(),
+          if (_cat == 'manga')
+            const PopupMenuItem<String>(
+              value: 'repo',
+              child: Text('Mode repo'),
+            ),
           const PopupMenuItem<String>(
             value: 'reload',
             child: Text('Muat ulang daftar terbaru'),
@@ -304,7 +327,7 @@ class _CariPageState extends State<CariPage> {
     );
 
     return ListenableBuilder(
-      listenable: _model,
+      listenable: Listenable.merge([_model, RepoStore.instance]),
       builder: (context, _) {
         final res = _model.res;
         final cur = res[_cat]!;
@@ -321,10 +344,14 @@ class _CariPageState extends State<CariPage> {
         // belum ada yang dicari: anime dan manga langsung tampil daftar terbaru,
         // jadi petunjuk "Ketik untuk mencari" cuma buat Video dan Foto
         final blank = _q.isEmpty && !_hasTools;
+        final repo = _cat == 'manga' && RepoStore.instance.repoMode;
 
         return Column(
           children: [
             CatPills(cat: _cat, onChanged: (k) => setState(() => _cat = k)),
+            if (repo)
+              Expanded(child: RepoBrowser(onOpenSource: _openSource))
+            else ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
               child: Row(
@@ -438,6 +465,7 @@ class _CariPageState extends State<CariPage> {
                       onMore: () => _model.loadMore(_cat),
                     ),
             ),
+            ],
           ],
         );
       },
