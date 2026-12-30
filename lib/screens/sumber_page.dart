@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'kategori_page.dart';
+import 'repo_page.dart';
 import '../services/sources/manga/hub.dart';
 import '../services/sources/manga/site.dart';
 import '../services/sources/manga/site_prefs.dart';
@@ -94,6 +95,15 @@ class _SumberPageState extends State<SumberPage> {
             onTap: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const KategoriPage()),
+            ),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('Repo', style: TextStyle(color: g.tx)),
+            trailing: Icon(Icons.chevron_right_rounded, color: g.mu),
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const RepoPage()),
             ),
           ),
           const Divider(),
