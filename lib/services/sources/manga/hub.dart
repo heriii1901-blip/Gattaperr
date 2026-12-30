@@ -7,6 +7,7 @@ import 'komiku.dart';
 import 'shinigami.dart';
 import 'site.dart';
 import 'site_prefs.dart';
+import 'themesia.dart';
 import 'voratoon.dart';
 
 export '../mangadex.dart' show kMangaHeaders;
@@ -33,16 +34,15 @@ List<({String key, String name})> mangaSourceChoices() => [
 MangaSite? _siteOf(String id) {
   final i = id.indexOf(':');
   if (i <= 0) return null;
-  final k = id.substring(0, i);
-  for (final s in kMangaSites) {
-    if (s.key == k) return s;
-  }
-  return null;
+  return _siteByKey(id.substring(0, i));
 }
 
 String _raw(String id) => id.substring(id.indexOf(':') + 1);
 
 MangaSite? _siteByKey(String key) {
+  if (key.startsWith(kThemesiaPrefix)) {
+    return Themesia(key.substring(kThemesiaPrefix.length));
+  }
   for (final s in kMangaSites) {
     if (s.key == key) return s;
   }
