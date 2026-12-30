@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../screens/web_source_page.dart';
 import '../services/sources/manga/hub.dart';
+import '../services/sources/manga/themesia.dart';
 import '../state/repo_store.dart';
 import '../theme.dart';
 import 'common.dart';
@@ -33,6 +35,31 @@ class _RepoBrowserState extends State<RepoBrowser> {
   bool _match(Ext e) =>
       e.name.toLowerCase().contains(_q.toLowerCase());
 
+  Future<void> _openExt(Ext e) async {
+    var key = _builtIn(e);
+    final host = Uri.tryParse(e.site)?.host ?? '';
+    if (key == null && host.isNotEmpty) {
+      final msg = ScaffoldMessenger.of(context);
+      msg.showSnackBar(const SnackBar(content: Text('Membuka sumber…')));
+      final ts = Themesia(host);
+      try {
+        if ((await ts.browse()).isNotEmpty) key = ts.key;
+      } catch (_) {}
+      msg.hideCurrentSnackBar();
+    }
+    if (!mounted) return;
+    if (key != null) {
+      widget.onOpenSource(key);
+    } else if (host.isNotEmpty) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => WebSourcePage(title: e.name, url: e.site),
+        ),
+      );
+    }
+  }
+
   Widget _tile(Ext e, {required Widget trailing, VoidCallback? onTap}) =>
       ListTile(
         onTap: onTap,
@@ -41,8 +68,7 @@ class _RepoBrowserState extends State<RepoBrowser> {
             height: 40,
             errorBuilder: (_, __, ___) => const Icon(Icons.extension_rounded)),
         title: Text(e.name),
-        subtitle: Text('${e.lang.toUpperCase()} • ${e.version}'
-            '${_builtIn(e) == null ? ' • buka di web' : ' • baca di app'}'),
+        subtitle: Text('${e.lang.toUpperCase()} • ${e.version}'),
         trailing: trailing,
       );
 
@@ -57,10 +83,7 @@ class _RepoBrowserState extends State<RepoBrowser> {
         for (final e in list)
           _tile(
             e,
-            onTap: () {
-              final key = _builtIn(e);
-              key == null ? openUrl(e.site) : widget.onOpenSource(key);
-            },
+            onTap: () => _openExt(e),
             trailing: IconButton(
               icon: const Icon(Icons.delete_outline_rounded),
               onPressed: () => store.toggle(e),
